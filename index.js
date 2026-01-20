@@ -4,13 +4,19 @@ import session from "express-session"
 import passport from "passport"
 import cors from "cors"
 import connectDB from "./utils/DB.js"
+import uploadRoutes from "./routes/upload.route.js";
 import loginRoutes from "./modules/login/login.routes.js"
 import "./modules/login/login.controller.js"
 
-dotenv.config()
+const app = express();
 
-const app = express()
+app.use(express.json());
 
+app.use("/api", uploadRoutes);
+
+app.listen(3000, () => {
+  console.log("Server running on port 3000");
+});
 app.use(cors({
     origin: "http://localhost:5173",
     credentials: true
