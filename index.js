@@ -19,7 +19,7 @@ app.use(cors({
 app.use(express.json())
 
 // Connect to Database
-//connectDB();
+connectDB();
 
 // session middleware
 app.use(session({
