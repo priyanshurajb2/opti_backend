@@ -1,8 +1,8 @@
-const mongoose = require("mongoose");
+import { Schema, model } from "mongoose";
 
 
 
-const employeeSchema = new mongoose.Schema(
+const employeeSchema = new Schema(
     {
         name: String,
 
@@ -62,12 +62,12 @@ const employeeSchema = new mongoose.Schema(
         },
 
         assignedVehicle: {
-            type: mongoose.Schema.Types.ObjectId,
+            type: Schema.Types.ObjectId,
             ref: "Vehicle"
         },
 
         company: {
-            type: mongoose.Schema.Types.ObjectId,
+            type: Schema.Types.ObjectId,
             ref: "Company",
             required: true
         }
@@ -75,4 +75,4 @@ const employeeSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
-module.exports = mongoose.model("Employee", employeeSchema);
+export default model("Employee", employeeSchema);
