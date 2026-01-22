@@ -1,8 +1,13 @@
-import dotenv from "dotenv";
-import express from "express";
-import session from "express-session";
-import passport from "passport";
-import cors from "cors";
+import dotenv from "dotenv"
+import express from "express"
+import session from "express-session"
+import passport from "passport"
+import cors from "cors"
+import connectDB from "./utils/DB.js"
+import uploadRoutes from "./routes/upload.route.js";
+import loginRoutes from "./modules/login/login.routes.js"
+import vehicleRouter from "./modules/vehicle/vehicles.route.js";
+import "./modules/login/login.controller.js"
 
 import connectDB from "./utils/DB.js";
 import uploadRoutes from "./routes/upload.route.js";
@@ -49,8 +54,15 @@ app.use("/company",companyRoutes);
 app.use("/api", uploadRoutes);
 app.use("/auth", loginRoutes);
 
-// 🔥 START SERVER (ONLY ONCE)
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+// vehicle routes
+
+app.use("/api/vehicles", vehicleRouter);
+
+app.listen(process.env.PORT, () => {
+    console.log(`Server started on port ${process.env.PORT}`);
+})
+
+
+
+
+
