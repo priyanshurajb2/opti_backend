@@ -1,39 +1,9 @@
 import express from "express";
 import passport from "passport";
 import { Strategy as LocalStrategy } from "passport-local";
+import bcrypt from "bcrypt";
 import employeeschema from "../employee/employeeschema.js";
 import companyschema from "../company/companyschema.js";
-
-// mock database
-// const users = [
-//     {
-//         email: "e01@tc_01.com",
-//         password: "password123",
-//         name: "John Doe",
-//         level: 1,
-//         role: "employee"
-//     },
-//     {
-//         email: "e02@tc_01.com",
-//         password: "password456",
-//         name: "Jane Smith",
-//         level: 2,
-//         role: "employee"
-//     },
-//     {
-//         email: "e03@tc_01.com",
-//         password: "password789",
-//         name: "Alice Johnson",
-//         level: 3,
-//         role: "employee"
-//     },
-//     {
-//         email: "admin@tc_01.com",
-//         password: "adminpass",
-//         name: "Admin User",
-//         role: "company"
-//     }
-// ];
 
 // PASSPORT STRATEGY
 passport.use('employee-local', new LocalStrategy(
@@ -48,12 +18,13 @@ passport.use('employee-local', new LocalStrategy(
             // const user = users.find(u => u.email === email && u.role === 'employee');
             
             if (!fetchUser) {
-                return done(null, false, { message: "Employee not found" });
+                return done(null, false, { message: "Invalid Credentials" });
             }
             
             const user = fetchUser.toObject();
-            if (user.password !== password) {
-                return done(null, false, { message: "Incorrect password" });
+            const isMatch = await bcrypt.compare(password, user.password);
+            if (!isMatch) {
+                return done(null, false, { message: "Invalid Credentials" });
             }
 
             return done(null, user);
@@ -76,12 +47,13 @@ passport.use('company-local', new LocalStrategy(
             //const user = users.find(u => u.email === email && u.role === 'company');
             
             if (!fetchUser) {
-                return done(null, false, { message: "Company user not found" });
+                return done(null, false, { message: "Invalid Credentials" });
             }
             
             const user = fetchUser.toObject();
-            if (user.password !== password) {
-                return done(null, false, { message: "Incorrect password" });
+            const isMatch = await bcrypt.compare(password, user.password);
+            if (!isMatch) {
+                return done(null, false, { message: "Invalid Credentials" });
             }
 
             return done(null, user);
@@ -101,9 +73,9 @@ passport.serializeUser((user, done) => {
 
 // find user by ID stored in session
 passport.deserializeUser(async (email, done) => {
-    //   let fetchUser = await employeeschema.findOne({ email: email });
-    //   const user = fetchUser.toObject();
-    const user = users.find(u => u.email === email);
+    let fetchUser = await employeeschema.findOne({ email: email });
+    const user = fetchUser.toObject();
+    // const user = users.find(u => u.email === email);
     done(null, user);
 });
 

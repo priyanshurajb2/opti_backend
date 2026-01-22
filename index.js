@@ -6,6 +6,7 @@ import cors from "cors"
 import connectDB from "./utils/DB.js"
 import uploadRoutes from "./routes/upload.route.js";
 import loginRoutes from "./modules/login/login.routes.js"
+import vehicleRouter from "./modules/vehicle/vehicles.route.js";
 import "./modules/login/login.controller.js"
 
 const app = express();
@@ -14,15 +15,10 @@ app.use(express.json());
 
 app.use("/api", uploadRoutes);
 
-app.listen(3000, () => {
-  console.log("Server running on port 3000");
-});
 app.use(cors({
     origin: "http://localhost:5173",
     credentials: true
 }))
-
-app.use(express.json())
 
 // Connect to Database
 connectDB();
@@ -43,6 +39,10 @@ app.use(passport.session());
 
 // auth routes
 app.use("/auth", loginRoutes);
+
+// vehicle routes
+
+app.use("/api/vehicles", vehicleRouter);
 
 app.listen(process.env.PORT, () => {
     console.log(`Server started on port ${process.env.PORT}`);
