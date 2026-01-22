@@ -29,12 +29,7 @@ const companySchema = new Schema(
             },
         ],
 
-        employees: [
-            {
-                type: Schema.Types.ObjectId,
-                ref: "Employee"
-            }
-        ]
+       
     },
     { timestamps: true }
 );
