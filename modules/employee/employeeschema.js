@@ -35,11 +35,11 @@ const employeeSchema = new Schema(
         timeWindow: {
             startTime: {
                 type: Date,
-                required: true
+                
             },
             endTime: {
                 type: Date,
-                required: true
+                
             }
         },
 
