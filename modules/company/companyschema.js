@@ -24,8 +24,9 @@ const companySchema = new Schema(
         vehicles: [
             {
                 type: Schema.Types.ObjectId,
-                ref: "Vehicle"
-            }
+                ref: "Vehicle",
+                required: true
+            },
         ],
 
         employees: [

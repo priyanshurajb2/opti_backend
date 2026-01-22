@@ -51,14 +51,7 @@ const vehicleSchema = new mongoose.Schema(
     availableFrom: {
       type: Date,
       required: true
-    },
-
-    company: {
-      type: mongoose.Schema.Types.ObjectId,
-      // store the reference of company collection
-      ref: "Company",
-      required: true
-    }
+    }, 
   },
   { timestamps: true }
 );
