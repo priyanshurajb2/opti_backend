@@ -1,0 +1,216 @@
+import Employee from "../modules/employee/employeeschema.js";
+import EmployeeAttr from "../modules/attributes/empattSchema.js";
+import Company from "../modules/company/companyschema.js";
+import crypto from 'crypto';
+import bcrypt from 'bcrypt';
+
+const generatePassword = (length = 8) => {
+    return "password123"
+};
+
+export const processCreateEmployees = async (employees) => {
+    // fetch company
+    const companyId = employees[0].company;
+    const company = await Company.findById(companyId);
+    if (!company) throw new Error('Company not found');
+    
+    const sanitizedCompanyName = company.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const processedEmployees = [];
+
+    // generate random emails and hashed passwords
+    for (const emp of employees) {
+        let email;
+        const cleanName = emp.name.split(' ')[0].toLowerCase().replace(/[^a-z0-9]/g, '');
+        email = `${cleanName}@${sanitizedCompanyName}.com`;
+        
+        const rawPassword = generatePassword(10);
+        const salt = await bcrypt.genSalt(10);
+        const hashedPassword = await bcrypt.hash(rawPassword, salt);
+
+        processedEmployees.push({
+            ...emp,
+            email,
+            password: hashedPassword,
+            company: companyId,
+            rideStatus: "pending"
+        });
+    }
+
+    // write in bulk to DB
+    // saves time
+    const empRes =  await Employee.insertMany(processedEmployees);
+
+    return empRes.map(emp => ({
+        success: true,
+        employee: emp,
+        id: emp._id,
+        credentials: { email: emp.email } // simplified
+    }));
+};
+
+const createEmployee = async (req, res) => {
+    try {
+        const employees = req.body; 
+
+        if (!Array.isArray(employees) || employees.length === 0) {
+            return res.status(400).json({ success: false, message: "Input must be a non-empty array of employees." });
+        }
+
+        const results = await processCreateEmployees(employees);
+
+        res.status(201).json({
+            success: true,
+            count: results.length,
+            results
+        });
+
+    } catch (error) {
+        console.error("Bulk create error:", error);
+        res.status(400).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+//attribute for employees based on their fleet assignments
+const createEmployeeAttributes = async (req, res) => {
+    try {
+        const attributes = req.body;
+
+        if (!Array.isArray(attributes) || attributes.length === 0) {
+            return res.status(400).json({ success: false, message: "Input must be a non-empty array of employee attributes." });
+        }
+
+        console.log("Creating Employee Attributes:", attributes);
+
+        // Use ordered: false to continue inserting even if some fail
+        const result = await EmployeeAttr.insertMany(attributes, { ordered: false });
+
+        res.status(201).json({
+            success: true,
+            count: result.length,
+            message: "Employee attributes created successfully",
+            data: result
+        });
+
+    } catch (error) {
+        
+        console.error("Create Attributes Error:", error);
+        res.status(500).json({
+            success: false,
+            message: "Failed to create some or all attributes",
+            error: error.message
+        });
+    }
+};
+
+// update employee details
+const updateEmployee = async (req, res) => {
+    try {
+        const employeeId = req.params.id;
+        const updateData = req.body;
+        const updatedEmployee = await Employee.findByIdAndUpdate(employeeId, updateData, { new: true });
+
+        if (!updatedEmployee) {
+            return res.status(404).json({ success: false, message: "Employee not found" });
+        }
+
+        res.json({ success: true, employee: updatedEmployee });
+    } catch (error) {
+        res.status(500).json({ success: false, message: "Error updating employee", error });
+    }
+}
+
+
+// get employee profile using id
+const getEmployeeProfile = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const employee = await Employee.findById(id).select('-password').populate('company', 'name');
+        
+        if (!employee) {
+            return res.status(404).json({ success: false, message: "Employee not found" });
+        }
+
+        const attributes = await EmployeeAttr.findOne({ employee: id });
+
+        res.json({
+            success: true,
+            employee,
+            preferences: attributes || null
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: "Error fetching profile", error: error.message });
+    }
+};
+
+
+// get all ride details for an employee
+const getEmployeeRideDetails = async (req, res) => {
+    try {
+        const { id } = req.params;
+        
+        const employee = await Employee.findById(id).select('-password');
+
+        if (!employee) {
+            return res.status(404).json({ success: false, message: "Employee not found" });
+        }
+
+        const attributes = await EmployeeAttr.findOne({ employee: id })
+            .populate({
+                path: 'fleet',
+                select: 'fleetId destination weekdays'
+            })
+            .populate('assignedVehicle');
+
+        res.json({
+            success: true,
+            rideStatus: employee.rideStatus,
+            vehicle: attributes?.assignedVehicle || null,
+            schedule: attributes ? {
+                pickupTime: attributes.timeWindow?.startTime,
+                dropTime: attributes.timeWindow?.endTime,
+                pickupLocation: attributes.pickupLocation,
+                days: attributes.fleet?.weekdays
+            } : null,
+            fleetInfo: attributes?.fleet || null
+        });
+
+    } catch (error) {
+        res.status(500).json({ success: false, message: "Error fetching ride details", error: error.message });
+    }
+};
+
+// get all fleets assigned to an employee
+const getEmployeeFleets = async (req, res) => {
+    try {
+        const { id } = req.params;
+        // Find all attribute records for this employee, suggesting all fleets they are part of
+        const attributes = await EmployeeAttr.find({ employee: id })
+            .populate('fleet')
+            .populate('assignedVehicle')
+            .sort({ createdAt: -1 });
+
+        const assignments = attributes.map(attr => ({
+            fleet: attr.fleet,
+            preferences: {
+                pickupLocation: attr.pickupLocation,
+                timeWindow: attr.timeWindow,
+                priority: attr.priority,
+                vehiclePreference: attr.vehiclePreference
+            },
+            assignedVehicle: attr.assignedVehicle || null 
+        }));
+
+        res.json({
+            success: true,
+            count: assignments.length,
+            assignments
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: "Error fetching employee fleets", error: error.message });
+    }
+};
+
+export { createEmployee, updateEmployee, createEmployeeAttributes, getEmployeeProfile, getEmployeeRideDetails, getEmployeeFleets };

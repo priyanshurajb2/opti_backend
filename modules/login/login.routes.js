@@ -1,33 +1,30 @@
 // routes for handling authentication
 import express from "express";
 import passport from "passport";
+import { loginEmployee, loginCompany, googleCallback } from "../../controllers/auth.controller.js";
 
 const router = express.Router();
-const app = express();
 
 // Login
-router.post("/login/employee", passport.authenticate("employee-local"), (req, res) => {
-    res.json({ message: "Logged in successfully", user: req.user });
-});
-router.post("/login/company", passport.authenticate("company-local"), (req, res) => {
-    res.json({ message: "Logged in successfully", user: req.user });
+router.post("/login/employee", loginEmployee);
+router.post("/login/company", loginCompany);
+
+// Google OAuth Routes
+router.get("/google", passport.authenticate("google-company", { scope: ["profile", "email"] }));
+
+router.get("/google/callback", 
+  passport.authenticate("google-company", { session: false, failureRedirect: "/login/failed" }),
+  googleCallback
+);
+
+// Verify Token (Stateless "Session" Check)
+router.get("/verify", passport.authenticate("jwt", { session: false }), (req, res) => {
+    res.json({ user: req.user, role: req.user.role });
 });
 
-// Check Auth Status
-router.get("/session", (req, res) => {
-    if (req.isAuthenticated()) {
-        res.json({ user: req.user });
-    } else {
-        res.status(401).json({ user: null });
-    }
-});
-
-// Logout
+// Logout (Client should delete token)
 router.post("/logout", (req, res) => {
-    req.logout((err) => {
-        if (err) return next(err);
-        res.json({ message: "Logged out" });
-    });
+    res.json({ message: "Logged out (Client should remove token)" });
 });
 
 export default router;

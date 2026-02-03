@@ -1,0 +1,201 @@
+import Company from "../modules/company/companyschema.js";
+import Fleet from "../modules/fleet/fleetschema.js";
+import Employee from "../modules/employee/employeeschema.js";
+import Vehicle from "../modules/vehicle/vehicleschema.js";
+
+const generatePassword = (length = 8) => {
+    return "password123";
+};
+
+const createCompany = async (req, res) => {
+    try {
+        const { name, email, googleId } = req.body;
+        
+        // generate a default password
+        const password = generatePassword(10);
+
+        const company = await Company.create({
+            name,
+            email,
+            password,
+            googleId,
+        });
+
+        
+        res.status(201).json({
+            success: true,
+            company,
+            credentials: {
+                email,
+                password
+            },
+            id : company._id
+        });
+
+    } catch (error) {
+        res.status(400).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+
+// update Company details
+const updateCompany = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const updates = req.body;
+
+        const company = await Company.findByIdAndUpdate(id, updates, {
+            new: true,
+            runValidators: true
+        });
+
+        if (!company) {
+            return res.status(404).json({
+                success: false,
+                message: "Company not found"
+            });
+        }
+
+        res.json({
+            success: true,
+            company
+        });
+    } catch (error) {
+        res.status(400).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+// get Company Dashboard Data Stats
+const getCompanyDashboard = async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        const company = await Company.findById(id);
+        if (!company) {
+            return res.status(404).json({ success: false, message: "Company not found" });
+        }
+
+        const [fleetCount, employeeCount, vehicleCount] = await Promise.all([
+            Fleet.countDocuments({ company: id }),
+            Employee.countDocuments({ company: id }),
+            Vehicle.countDocuments({ company: id })
+        ]);
+
+        const recentFleets = await Fleet.find({ company: id }).sort({ createdAt: -1 }).limit(5);
+
+        res.json({
+            success: true,
+            data: {
+                company: {
+                    name: company.name,
+                    email: company.email,
+                    id: company._id
+                },
+                stats: {
+                    totalFleets: fleetCount,
+                    totalEmployees: employeeCount,
+                    totalVehicles: vehicleCount
+                },
+                recentFleets
+            }
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+
+// get Company Fleets
+const getCompanyFleets = async (req, res) => {
+    try {
+        // pagination params
+        const { id } = req.params;
+        const page = parseInt(req.query.page) || 1;
+        const limit = parseInt(req.query.limit) || 10;
+        const skip = (page - 1) * limit;
+
+        const fleets = await Fleet.find({ company: id })
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(limit);
+
+        const total = await Fleet.countDocuments({ company: id });
+        
+        res.json({
+            success: true,
+            count: fleets.length,
+            total,
+            totalPages: Math.ceil(total / limit),
+            currentPage: page,
+            fleets
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+// get all employees of a company
+const getCompanyEmployees = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const page = parseInt(req.query.page) || 1;
+        const limit = parseInt(req.query.limit) || 10;
+        const skip = (page - 1) * limit;
+
+        const employees = await Employee.find({ company: id })
+            .select('-password') // Exclude password
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(limit);
+
+        const total = await Employee.countDocuments({ company: id });
+
+        res.json({
+            success: true,
+            count: employees.length,
+            total,
+            totalPages: Math.ceil(total / limit),
+            currentPage: page,
+            employees
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+
+// get all vehicles of a company
+const getCompanyVehicles = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const page = parseInt(req.query.page) || 1;
+        const limit = parseInt(req.query.limit) || 10;
+        const skip = (page - 1) * limit;
+
+        const vehicles = await Vehicle.find({ company: id })
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(limit);
+
+        const total = await Vehicle.countDocuments({ company: id });
+
+        res.json({
+            success: true,
+            count: vehicles.length,
+            total,
+            totalPages: Math.ceil(total / limit),
+            currentPage: page,
+            vehicles
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+};
+
+export { createCompany, updateCompany, getCompanyDashboard, getCompanyFleets, getCompanyEmployees, getCompanyVehicles };

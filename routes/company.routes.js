@@ -1,30 +1,26 @@
 import express from "express";
-import Company from "./../modules/company/companyschema.js";
+import { 
+    createCompany, 
+    updateCompany, 
+    getCompanyDashboard, 
+    getCompanyFleets, 
+    getCompanyEmployees,
+    getCompanyVehicles
+} from "../controllers/company.controller.js";
+import { requireAuth, ensureSameUser } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
 // CREATE COMPANY
-router.post("/create", async (req, res) => {
-  try {
-    const { name, location, vehicles } = req.body;
+router.post("/create", createCompany);
 
-    const company = await Company.create({
-      name,
-      location,
-      vehicles
-    });
+// UPDATE COMPANY
+router.put("/update/:id", requireAuth, ensureSameUser, updateCompany);
 
-    res.status(201).json({
-      success: true,
-      company
-    });
-
-  } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: error.message
-    });
-  }
-});
+// READ ROUTES
+router.get("/dashboard/:id", requireAuth, ensureSameUser, getCompanyDashboard);
+router.get("/fleets/:id", requireAuth, ensureSameUser, getCompanyFleets);
+router.get("/employees/:id", requireAuth, ensureSameUser, getCompanyEmployees);
+router.get("/vehicles/:id", requireAuth, ensureSameUser, getCompanyVehicles);
 
 export default router;
