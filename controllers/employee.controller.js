@@ -213,4 +213,48 @@ const getEmployeeFleets = async (req, res) => {
     }
 };
 
-export { createEmployee, updateEmployee, createEmployeeAttributes, getEmployeeProfile, getEmployeeRideDetails, getEmployeeFleets };
+// get employee fleets filtered by day(s)
+const getEmployeeFleetsByDay = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { days } = req.query; // e.g., "Mon,Tue"
+
+        let matchQuery = {};
+        if (days) {
+            const daysList = days.split(',').map(d => d.trim());
+            matchQuery = { weekdays: { $in: daysList } };
+        }
+
+        const attributes = await EmployeeAttr.find({ employee: id })
+            .populate({
+                path: 'fleet',
+                match: matchQuery
+            })
+            .populate('assignedVehicle')
+            .sort({ createdAt: -1 });
+
+        // Filter out where fleet is null (didn't match the populate query)
+        const validAttributes = attributes.filter(attr => attr.fleet !== null);
+
+        const assignments = validAttributes.map(attr => ({
+            fleet: attr.fleet,
+            preferences: {
+                pickupLocation: attr.pickupLocation,
+                timeWindow: attr.timeWindow,
+                priority: attr.priority,
+                vehiclePreference: attr.vehiclePreference
+            },
+            assignedVehicle: attr.assignedVehicle || null 
+        }));
+
+        res.json({
+            success: true,
+            count: assignments.length,
+            assignments
+        });
+    } catch (error) {
+        res.status(500).json({ success: false, message: "Error fetching employee fleets by day", error: error.message });
+    }
+};
+
+export { createEmployee, updateEmployee, createEmployeeAttributes, getEmployeeProfile, getEmployeeRideDetails, getEmployeeFleets, getEmployeeFleetsByDay };

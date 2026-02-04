@@ -4,24 +4,30 @@ import Fleet from "../modules/fleet/fleetschema.js";
 
 const fetchAllVehicles = async (req, res) => {
     try {
-        const fleet_id = req.query.fleet_id;
+        const { fleet_id, fleet, company, fuelType, vehicleMode, vehicleType, status } = req.query;
 
-        if (!fleet_id) {
-            return res.status(400).json({ message: "fleet_id query parameter is required" });
+        const query = {};
+
+        // Support both fleet_id and fleet (consistency)
+        const targetFleetId = fleet_id || fleet;
+        if (targetFleetId) {
+             if (!mongoose.Types.ObjectId.isValid(targetFleetId)) {
+                return res.status(400).json({ message: "Invalid fleet ID format" });
+            }
+            query.fleet = targetFleetId;
         }
 
+        if (company) query.company = company;
+        if (fuelType) query.fuelType = fuelType;
+        if (vehicleMode) query.vehicleMode = vehicleMode;
+        if (vehicleType) query.vehicleType = vehicleType;
+        if (status) query.availabilityStatus = status;
 
-        if (!mongoose.Types.ObjectId.isValid(fleet_id)) {
-            return res.status(400).json({ message: "Invalid fleet ID format" });
-        }
-
-        const fleetData = await Fleet.findById(fleet_id).populate("vehicles");
+        const vehiclesRes = await Vehicle.find(query);
         
-        if (!fleetData || !fleetData.vehicles || fleetData.vehicles.length === 0) {
-            return res.status(404).json({ message: "No vehicles found for the given fleet ID" });
+        if (vehiclesRes.length === 0) {
+            return res.status(200).json({ metrics: null, vehicles: [] });
         }
-
-        const vehiclesRes = fleetData.vehicles;
 
         // Calculate Metrics
 

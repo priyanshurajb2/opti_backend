@@ -5,7 +5,8 @@ import {
     createEmployeeAttributes,
     getEmployeeProfile,
     getEmployeeRideDetails,
-    getEmployeeFleets
+    getEmployeeFleets,
+    getEmployeeFleetsByDay
 } from "../controllers/employee.controller.js";
 import { requireAuth, ensureSameUser } from "../middleware/authMiddleware.js";
 
@@ -20,5 +21,6 @@ router.post("/update/:id", requireAuth, ensureSameUser, updateEmployee);
 router.get("/profile/:id", requireAuth, ensureSameUser, getEmployeeProfile);
 router.get("/ride/:id", requireAuth, ensureSameUser, getEmployeeRideDetails);
 router.get("/fleets/:id", requireAuth, ensureSameUser, getEmployeeFleets);
+router.get("/fleets/:id/filter", requireAuth, ensureSameUser, getEmployeeFleetsByDay);
 
 export default router;
