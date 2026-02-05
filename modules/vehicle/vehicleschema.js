@@ -1,13 +1,25 @@
-import mongoose from "mongoose";
+import {Schema, model} from 'mongoose';
 
-const vehicleSchema = new mongoose.Schema(
-  {
-    vehicleId: {
-      type: String,
-      required: true,
-      unique: true
+const vehicleschema = new Schema({
+    vehicleId :{
+        type : String,
+        required : true,
     },
-
+    fleet : {
+        type: Schema.Types.ObjectId,
+        ref: "Fleet",
+        required: true
+    },
+    company : {
+        type: Schema.Types.ObjectId,
+        ref: "Company",
+        required: true
+    },
+    availabilityStatus: {
+        type: String,
+        enum: ["available", "assigned", "maintenance"],
+        default: "available"
+    },
     fuelType: {
       type: String,
       enum: ["petrol", "diesel", "electric"],
@@ -22,6 +34,12 @@ const vehicleSchema = new mongoose.Schema(
 
     seatingCapacity: {
       type: Number,
+      required: true
+    },
+
+    vehicleType : {
+      type: String,
+      enum: ["premium", "normal"],
       required: true
     },
 
@@ -51,12 +69,7 @@ const vehicleSchema = new mongoose.Schema(
     availableFrom: {
       type: Date,
       required: true
-    }, 
-  },
-  { timestamps: true }
-);
+    },
+}, { timestamps: true });
 
-// 🔥 Important for Geo queries (recommended)
-vehicleSchema.index({ currentLocation: "2dsphere" });
-
-export default mongoose.model("Vehicle", vehicleSchema);
+export default model("Vehicle", vehicleschema);

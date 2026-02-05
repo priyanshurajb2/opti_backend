@@ -1,23 +1,18 @@
 import express from "express";
-import Vehicle from "./../modules/vehicle/vehicleschema.js";
+import { fetchAllVehicles, fetchVehicleById, createVehicle, updateVehicle } from "../controllers/vehicle.controller.js";
 
 const router = express.Router();
 
-// CREATE VEHICLE
-router.post("/create", async (req, res) => {
-  try {
-    const vehicle = await Vehicle.create(req.body);
-    res.status(201).json({
-      success: true,
-      vehicle
-    });
+// GET all vehicles
+router.get("/", fetchAllVehicles);
 
-  } catch (error) {
-    res.status(400).json({
-      success: false,
-      message: error.message
-    });
-  }
-});
+// GET vehicle by ID
+router.get("/:id", fetchVehicleById);
+
+// CREATE VEHICLE
+router.post("/create", createVehicle);
+
+// UPDATE VEHICLE
+router.put("/update/:id", updateVehicle);
 
 export default router;
