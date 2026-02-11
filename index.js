@@ -40,9 +40,6 @@ app.use("/", uploadRoutes);
 app.use("/auth", loginRoutes);
 app.use("/fleet", fleetRoutes);
 app.use("/trip", tripRoutes);
-// vehicle routes
-
-app.use("/api/vehicles", vehicleRoutes);
 
 app.listen(process.env.PORT, () => {
     console.log(`Server started on port ${process.env.PORT}`);
