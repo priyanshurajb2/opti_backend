@@ -1,74 +1,118 @@
-# Node Backend - Fleet & Trip Management System
+# Fleet & Trip Management System - Backend API
 
-This is the Node.js backend for the Fleet and Trip Management application. It handles user authentication, company management, and orchestrates the creation of fleets and trips by integrating with an external Python optimization service.
+This backend application orchestrates the entire fleet management process, from user authentication to complex trip generation via an external Python optimization service.
 
-## Prerequisites
+## Base URL
+All endpoints are relative to the server base URL. By default:
+`http://localhost:3000`
 
-1.  **Node.js**: Ensure Node.js is installed.
-2.  **MongoDB**: Ensure you have a MongoDB connection string ready.
-3.  **Python Optimizer**: This backend expects a Python optimization service running locally at `http://localhost:8000`. This service is responsible for processing uploaded Excel files and returning optimal trip schedules.
+## Authentication
+Most endpoints require authentication.
+*   **Method**: JWT (JSON Web Token)
+*   **Header**: `Authorization: Bearer <your_token_here>`
 
-## Installation & Running
+---
 
-1.  Install dependencies:
-    ```bash
-    npm install
-    ```
+## 1. Authentication Module (`/auth`)
+Handle user access for both Company Admins and Employees.
 
-2.  Start the server in development mode:
-    ```bash
-    npm run dev
-    ```
-    The server typically runs on port `5000` (or as configured in `.env`).
+| Method | Endpoint | Description | Body / Notes |
+| :--- | :--- | :--- | :--- |
+| **POST** | `/auth/login/employee` | Login for regular staff. | `{ "email": "...", "password": "..." }` |
+| **POST** | `/auth/login/company` | Login for Admin/Company accounts. | `{ "email": "...", "password": "..." }` |
+| **GET** | `/auth/verify` | Validates session token. | Requires `Authorization` header. Returns user role. |
+| **GET** | `/auth/google` | Starts Google OAuth implementation. | Redirects browser to Google. |
+| **GET** | `/auth/google/callback` | Google OAuth callback. | Returns token after successful Google login. |
+| **POST** | `/auth/logout` | Logs out the user. | Client should purge the token. |
 
-## Key Features
+---
 
-*   **Excel Upload & Optimization**: Uploads a consolidated Excel file, sends it to the Python optimizer, and automatically creates Fleet and Trip records based on the optimizer's response.
-*   **Trip Generation**: Automatically calculates start/end times and durations for trips, grouping assignments into logical trips.
-*   **Role-Based Access**: Uses JWT authentication.
+## 2. Core Workflow: Excel Upload (`/upload`)
+The central feature of the application. This endpoint triggers the optimization engine.
 
-## API Documentation
+**POST** `/upload`
+*   **Description**: Takes a raw Excel file containing roster data, sends it to the Python Optimizer Service, and automatically generates:
+    1.  **Fleets**: A record of the uploaded schedule.
+    2.  **Trips**: Optimized routes grouping multiple employees into vehicles.
+*   **Headers**: `Authorization: Bearer <token>`, `Content-Type: multipart/form-data`
+*   **Body (FormData)**:
+    *   `file`: The Excel file (`.xlsx`).
+    *   `companyId`: ID of the company optimizing the roster.
+    *   `days`: JSON string array of days (e.g., `["Mon", "Tue"]`).
 
-### 1. Authentication
-*   **POST** `/api/login` - User login.
-*   **POST** `/api/login/signup` - User registration.
-*   **GET** `/api/login/check-auth` - Validate current token.
+---
 
-### 2. File Upload & Optimization (Core)
-*   **POST** `/api/upload/upload`
-    *   **Description**: Uploads an Excel file (multipart/form-data) containing fleet data.
-    *   **Process**:
-        1.  Parses the Excel file.
-        2.  Sends the file to the Python Optimizer (`http://localhost:8000/api/optimizer/upload`).
-        3.  Creates **Fleet** records from the optimizer's response.
-        4.  Creates **Trip** records based on the optimized assignments, grouping stops and calculating timings.
+## 3. Company Management (`/company`)
+Manage company profiles and dashboard views.
 
-### 3. Companies
-*   **GET** `/api/companies` - List all companies.
-*   **GET** `/api/companies/:id` - Get company details.
-*   **POST** `/api/companies/create` - Create a new company.
+| Method | Endpoint | Description | Params / Body |
+| :--- | :--- | :--- | :--- |
+| **POST** | `/company/create` | Register a new Company. | Body: `{ name, email, password, phone, address }` |
+| **PUT** | `/company/update/:id` | Update company details. | Param: `id` (Company ID)<br>Body: Fields to update. |
+| **GET** | `/company/dashboard/:id` | **Main Dashboard Stats**. | Param: `id`<br>Returns: Fleet count, active trips, etc. |
+| **GET** | `/company/fleets/:id` | List history of uploaded fleets. | Param: `id` (Company ID) |
+| **GET** | `/company/employees/:id` | List all staff in this company. | Param: `id` (Company ID) |
+| **GET** | `/company/vehicles/:id` | List all owned vehicles. | Param: `id` (Company ID) |
 
-### 4. Employees
-*   **GET** `/api/employees` - List all employees.
-*   **GET** `/api/employees/:id` - Get employee details.
-*   **POST** `/api/employees/create` - Add an employee.
+---
 
-### 5. Fleet / Roster
-*   **GET** `/api/fleets` - List generated fleet data.
-*   **POST** `/api/fleets/create` - Create fleet entry manually.
+## 4. Employee Management (`/employee`)
+Manage staff members and their specific roster attributes.
 
-### 6. Vehicles
-*   **GET** `/api/vehicles` - List all vehicles.
-*   **POST** `/api/vehicles/create` - Add a vehicle manually.
+| Method | Endpoint | Description | Input |
+| :--- | :--- | :--- | :--- |
+| **POST** | `/employee/create` | Add a single employee manually. | Body: `{ name, email, company, ... }` |
+| **POST** | `/employee/attributes` | Assign roster details (pickup loc, shift). | Body: `{ employeeId, fleetId, timeWindow, ... }` |
+| **POST** | `/employee/update/:id` | Update employee contact/address. | Param: `id`<br>Body: Fields to update. |
+| **GET** | `/employee/profile/:id` | Get full employee profile. | Param: `id` |
+| **GET** | `/employee/ride/:id` | **Employee App**: View upcoming ride. | Param: `id`<br>Returns: Trip details, driver info. |
+| **GET** | `/employee/fleets/:id` | Get fleets this employee is part of. | Param: `id` |
+| **GET** | `/employee/fleets/:id/filter` | Filter employee's fleets by day. | Param: `id`<br>Query: `?day=Mon` |
 
-### 7. Trips
-*   **GET** `/api/trips` - Get all trips.
-*   **GET** `/api/trips/:id` - Get specific trip details.
-*   **POST** `/api/trips/create` - Create a trip manually.
+---
 
-## Data Flow Notes
+## 5. Fleet (Roster) Management (`/fleet`)
+View the high-level rosters created by the upload process.
 
-*   **Trips** are generated with a logical grouping:
-    *   One **Vehicle** -> Multiple **Trips** (identified by `trip` number from optimizer).
-    *   Each Trip consists of multiple **Stops** (Assignments).
-    *   The system automatically ensures the last stop is the office drop-off (if not explicitly assigned).
+| Method | Endpoint | Description | Filters (Query Params) |
+| :--- | :--- | :--- | :--- |
+| **GET** | `/fleet/` | Browse all fleets. | `?days=Mon,Tue`<br>`?company=<id>`<br>`?page=1` |
+| **GET** | `/fleet/:id` | Get details of one fleet. | Param: `id` |
+| **GET** | `/fleet/:id/vehicles` | List vehicles used in this fleet. | Param: `id` |
+| **GET** | `/fleet/:id/employees` | List employees in this fleet. | Param: `id` |
+| **POST** | `/fleet/create` | Manual creation (Legacy/Debug). | *Prefer `/upload` instead.* |
+
+---
+
+## 6. Trip Management (`/trip`)
+Access the actual routes and schedules generated by the optimizer.
+
+| Method | Endpoint | Description | Filters (Query Params) |
+| :--- | :--- | :--- | :--- |
+| **GET** | `/trip/` | **Search/List Trips**. | `?fleet=<id>`<br>`?vehicle=<id>`<br>`?date=YYYY-MM-DD`<br>`?employee=<id>` |
+| **GET** | `/trip/:id` | Get detailed trip itinerary (stops/times). | Param: `id` |
+| **POST** | `/trip/create` | Internal system usage for trip generation. | *Do not use manually.* |
+
+---
+
+## 7. Vehicle Management (`/vehicle`)
+Manage the physical capabilities of the fleet.
+
+| Method | Endpoint | Description | Input |
+| :--- | :--- | :--- | :--- |
+| **GET** | `/vehicle/` | List all vehicles. | N/A |
+| **GET** | `/vehicle/:id` | Get details (Capacity, Type). | Param: `id` |
+| **POST** | `/vehicle/create` | Add a new vehicle. | Body: `{ vehicleNo, type, capacity, companyId }` |
+| **PUT** | `/vehicle/update/:id` | Update vehicle status/info. | Param: `id`<br>Body: Fields to update. |
+
+---
+
+## Setup & External Dependencies
+
+1.  **Python Optimizer**:
+    *   Must be running at `http://localhost:8000`.
+    *   This API sends files to `http://localhost:8000/api/optimizer`.
+2.  **Environment Variables**:
+    *   `PORT`: Port to run this server (default 3000).
+    *   `MONGO_URI`: MongoDB connection string.
+    *   `JWT_SECRET`: Secret key for authentication.
