@@ -36,7 +36,7 @@ app.use(passport.initialize());
 app.use("/vehicle",vehicleRoutes);
 app.use("/employee",employeeRoutes);
 app.use("/company",companyRoutes);
-app.use("/api", uploadRoutes);
+app.use("/", uploadRoutes);
 app.use("/auth", loginRoutes);
 app.use("/fleet", fleetRoutes);
 app.use("/trip", tripRoutes);
