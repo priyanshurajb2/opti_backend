@@ -6,7 +6,7 @@ const generateToken = (user, role) => {
     return jwt.sign(
         { id: user._id, role: role },
         process.env.JWT_SECRET,
-        { expiresIn: "1d" }
+        { expiresIn: "2d" }
     );
 };
 

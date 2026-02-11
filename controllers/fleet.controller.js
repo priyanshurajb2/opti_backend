@@ -4,185 +4,226 @@ import EmployeeAttr from "../modules/attributes/empattSchema.js";
 import Company from "../modules/company/companyschema.js";
 import { processCreateEmployees } from "./employee.controller.js";
 
+// Helper function to process fleet data
+export const processFleetData = async (companyId, data, days, providedOptimizerResult = null) => {
+    if (!companyId) {
+        throw new Error("Company ID is required");
+    }
+
+    if (!data || !Array.isArray(data) || data.length < 2) {
+        throw new Error("Invalid data format. Expected array of spreadsheet data.");
+    }
+
+    let optimizerResult = providedOptimizerResult;
+
+    if (!optimizerResult) {
+        const dataPass = {
+            "employees" : data[0].map(emp => ({
+                ...emp,
+                pickup_lat: Number(emp.pickup_lat),
+                pickup_lng: Number(emp.pickup_lng),
+                drop_lat: Number(emp.drop_lat),
+                drop_lng: Number(emp.drop_lng),
+                earliest_pickup: emp.earliest_pickup, // keep as strings or convert if needed?
+                latest_drop: emp.latest_drop,
+                priority: Number(emp.priority)
+            })),
+            "vehicles" : data[1].map(veh => ({
+                ...veh,
+                current_lat: Number(veh.current_lat),
+                current_lng: Number(veh.current_lng),
+                capacity: Number(veh.capacity),
+                cost_per_km: Number(veh.cost_per_km),
+                avg_speed_kmph: Number(veh.avg_speed_kmph)
+            })),
+            "metadata" : data[3],
+        }
+
+        const optimizerRes = await fetch("http://localhost:8000/api/optimizer/json", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(dataPass)
+        });
+        optimizerResult = await optimizerRes.json();
+    }
+
+    const dropLat = data[0][0]?.drop_lat;
+    const dropLng = data[0][0]?.drop_lng;
+
+    if (!dropLat || !dropLng) {
+        throw new Error("Fleet destination (drop_lat/lng) missing in employee data.");
+    }
+
+    // Check for fleet config in data
+    let fleetConfigRow = {};
+    if (data[3]) {
+            data[3].map(row => {
+            fleetConfigRow[row.key] = row.value;
+        })
+    }
+    
+    const weights = {
+        cost: fleetConfigRow.objective_cost_weight !== undefined ? Number(fleetConfigRow.objective_cost_weight) : 0.5,
+        time: fleetConfigRow.objective_time_weight !== undefined ? Number(fleetConfigRow.objective_time_weight) : 0.5
+    };
+
+    const maxDelayDefaults = {
+        priority_1: Number(fleetConfigRow.priority_1_max_delay_min) || 10,
+        priority_2: Number(fleetConfigRow.priority_2_max_delay_min) || 15,
+        priority_3: Number(fleetConfigRow.priority_3_max_delay_min) || 20,
+        priority_4: Number(fleetConfigRow.priority_4_max_delay_min) || 30,
+        priority_5: Number(fleetConfigRow.priority_5_max_delay_min) || 45
+    };
+
+    const newFleet = await Fleet.create({
+        fleetId: `FLEET-${Date.now()}`,
+        company: companyId,
+        weekdays: days || ["Mon", "Tue", "Wed", "Thu", "Fri"],
+        destination: {
+            type: "Point",
+            coordinates: [dropLng, dropLat]
+        },
+        max_delay: maxDelayDefaults,
+        objectiveCostWeight: weights.cost,
+        objectiveTimeWeight: weights.time
+    });
+
+
+    // PROCESS VEHICLES (data[1])
+    const vehicleRawData = data[1] || [];
+    const vehiclesToCreate = vehicleRawData.map(veh => ({
+        vehicleId: veh.vehicle_id,
+        fleet: newFleet._id,
+        company: companyId,
+        fuelType: veh.fuel_type,
+        vehicleMode: veh.vehicle_type === "2W" ? "2-wheeler" : (veh.vehicle_type === "4W" ? "4-wheeler" : "van"),
+        seatingCapacity: veh.capacity,
+        vehicleType: veh.category.toLowerCase() === "premium" ? "premium" : "normal",
+        costPerKm: veh.cost_per_km,
+        performance: {
+            averageMileage: veh.avg_mileage,
+            averageSpeed: veh.avg_speed_kmph,
+            vehicleAge: veh.vehicle_age || 0
+        },
+        currentLocation: {
+            type: "Point",
+            coordinates: [veh.current_lng, veh.current_lat] // [lng, lat]
+        },
+        availableFrom: (veh.available_from && !isNaN(new Date(veh.available_from).getTime()))
+            ? new Date(veh.available_from)
+            : new Date(),
+        availabilityStatus: "available"
+    }));
+
+    const createdVehicles = await Vehicle.insertMany(vehiclesToCreate);
+
+
+    // PROCESS EMPLOYEES
+    const employeeRawData = data[0] || [];
+    let empResult = { results: [] };
+
+    if (employeeRawData.length > 0) {
+        //fetch all employees of this company to check existing ones
+        const existingEmployeesRes = await Company.findById(companyId).populate('employees');
+        const existingEmployees = existingEmployeesRes.employees || [];
+        const existingEmployeeIds = new Set(existingEmployees.map(emp => emp.employeeId));
+        const employeesToCreate = employeeRawData.filter(emp => !existingEmployeeIds.has(emp.employee_id)).map(emp => ({
+            employeeId: emp.employee_id,
+            name: emp.employee_id,
+            company: companyId
+        }));
+        
+        if (employeesToCreate.length > 0) {
+                try {
+                    const results = await processCreateEmployees(employeesToCreate);
+                    empResult = { success: true, count: results.length, results: results };
+            } catch (empError) {
+                    throw new Error("Failed to create/fetch employees: " + empError.message);
+            }
+        }
+
+        const emailToIdMap = new Map();
+        if (empResult.results && Array.isArray(empResult.results)) {
+            empResult.results.forEach(r => {
+                if (r.employee && r.employee.employeeId) {
+                    emailToIdMap.set(r.employee.employeeId, r.id);
+                }
+            });
+        }
+
+        existingEmployeesRes.employees.forEach(emp => {
+            if (emp.employeeId) {
+                emailToIdMap.set(emp.employeeId, emp._id.toString());
+            }
+        });
+
+        const attributesToCreate = [];
+
+        // Prepare Employee Attributes data
+        data[0].forEach(row => {
+            const empIdKey = row.employee_id || row.employeeId;
+            const empId = emailToIdMap.get(empIdKey);
+
+            if (empId) {
+                attributesToCreate.push({
+                    employee: empId,
+                    fleet: newFleet._id,
+                    company: companyId,
+                    pickupLocation: {
+                        type: "Point",
+                        coordinates: [Number(row.pickup_lng) || 0, Number(row.pickup_lat) || 0]
+                    },
+                    priority: row.priority,
+                    timeWindow: {
+                        startTime: row.earliest_pickup,
+                        endTime: row.latest_drop
+                    },
+                    sharingPreference: row.sharing_preference,
+                    vehiclePreference: row.vehicle_preference,
+
+                });
+            }
+        });
+
+        // Call Create Attributes directly via Model
+        if (attributesToCreate.length > 0) {
+            try {
+                await EmployeeAttr.insertMany(attributesToCreate, { ordered: false });
+            } catch (attrError) {
+                console.warn("Attribute creation warning:", attrError.message);
+            }
+        }
+    
+        return {
+            success: true,
+            message: "Fleet processed successfully",
+            optimizerResult: optimizerResult,
+            fleet: newFleet,
+            vehicleCount: createdVehicles.length,
+            employeeCount: empResult.count,
+            employeeDetails: empResult.results,
+            vehicleDetails: createdVehicles
+        };
+
+    } else {
+        return {
+            success: true,
+            message: "Fleet processed. No employees found.",
+            fleet: newFleet,
+            vehicleCount: createdVehicles.length,
+            employeeCount: 0
+        };
+    }
+};
+
 // Create a new fleet
 const createFleet = async (req, res) => {
     try {
         const { companyId, data, days } = req.body;
-
-        if (!companyId) {
-            return res.status(400).json({ success: false, message: "Company ID is required" });
-        }
-
-        if (!data || !Array.isArray(data) || data.length < 2) {
-            return res.status(400).json({ success: false, message: "Invalid data format. Expected array of spreadsheet data." });
-        }
-
-        const dropLat = data[0][0]?.drop_lat;
-        const dropLng = data[0][0]?.drop_lng;
-
-        if (!dropLat || !dropLng) {
-            return res.status(400).json({ success: false, message: "Fleet destination (drop_lat/lng) missing in employee data." });
-        }
-
-        // Check for fleet config in data
-        let fleetConfigRow = {};
-        if (data[3]) {
-             data[3].map(row => {
-                fleetConfigRow[row.key] = row.value;
-            })
-        }
-       
-        const weights = {
-            cost: fleetConfigRow.objective_cost_weight !== undefined ? Number(fleetConfigRow.objective_cost_weight) : 0.5,
-            time: fleetConfigRow.objective_time_weight !== undefined ? Number(fleetConfigRow.objective_time_weight) : 0.5
-        };
-
-        const maxDelayDefaults = {
-            priority_1: Number(fleetConfigRow.priority_1_max_delay_min) || 10,
-            priority_2: Number(fleetConfigRow.priority_2_max_delay_min) || 15,
-            priority_3: Number(fleetConfigRow.priority_3_max_delay_min) || 20,
-            priority_4: Number(fleetConfigRow.priority_4_max_delay_min) || 30,
-            priority_5: Number(fleetConfigRow.priority_5_max_delay_min) || 45
-        };
-
-        const newFleet = await Fleet.create({
-            fleetId: `FLEET-${Date.now()}`,
-            company: companyId,
-            weekdays: days || ["Mon", "Tue", "Wed", "Thu", "Fri"],
-            destination: {
-                type: "Point",
-                coordinates: [dropLng, dropLat]
-            },
-            max_delay: maxDelayDefaults,
-            objectiveCostWeight: weights.cost,
-            objectiveTimeWeight: weights.time
-        });
-
-
-        // PROCESS VEHICLES (data[1])
-        const vehicleRawData = data[1] || [];
-        const vehiclesToCreate = vehicleRawData.map(veh => ({
-            vehicleId: veh.vehicle_id,
-            fleet: newFleet._id,
-            company: companyId,
-            fuelType: veh.fuel_type,
-            vehicleMode: veh.vehicle_type === "2W" ? "2-wheeler" : (veh.vehicle_type === "4W" ? "4-wheeler" : "van"),
-            seatingCapacity: veh.capacity,
-            vehicleType: veh.category.toLowerCase() === "premium" ? "premium" : "normal",
-            costPerKm: veh.cost_per_km,
-            performance: {
-                averageMileage: veh.avg_mileage,
-                averageSpeed: veh.avg_speed_kmph,
-                vehicleAge: veh.vehicle_age || 0
-            },
-            currentLocation: {
-                type: "Point",
-                coordinates: [veh.current_lng, veh.current_lat] // [lng, lat]
-            },
-            availableFrom: (veh.available_from && !isNaN(new Date(veh.available_from).getTime()))
-                ? new Date(veh.available_from)
-                : new Date(),
-            availabilityStatus: "available"
-        }));
-
-        const createdVehicles = await Vehicle.insertMany(vehiclesToCreate);
-
-
-        // PROCESS EMPLOYEES (data[0])
-        const employeeRawData = data[0] || [];
-
-        if (employeeRawData.length > 0) {
-            //fetch all employees of this company to check existing ones
-            const existingEmployeesRes = await Company.findById(companyId).populate('employees');
-            const existingEmployees = existingEmployeesRes.employees || [];
-            const existingEmployeeIds = new Set(existingEmployees.map(emp => emp.employeeId));
-            const employeesToCreate = employeeRawData.filter(emp => !existingEmployeeIds.has(emp.employee_id)).map(emp => ({
-                employeeId: emp.employee_id,
-                name: emp.employee_id,
-                company: companyId
-            }));
-            
-            let empResult = { results: [] };
-
-            if (employeesToCreate.length > 0) {
-                 try {
-                     const results = await processCreateEmployees(employeesToCreate);
-                     empResult = { success: true, count: results.length, results: results };
-                } catch (empError) {
-                     throw new Error("Failed to create/fetch employees: " + empError.message);
-                }
-            }
-
-            const emailToIdMap = new Map();
-            if (empResult.results && Array.isArray(empResult.results)) {
-                empResult.results.forEach(r => {
-                    if (r.employee && r.employee.employeeId) {
-                        emailToIdMap.set(r.employee.employeeId, r.id);
-                    }
-                });
-            }
-
-            existingEmployeesRes.employees.forEach(emp => {
-                if (emp.employeeId) {
-                    emailToIdMap.set(emp.employeeId, emp._id.toString());
-                }
-            });
-
-            const attributesToCreate = [];
-
-            // Prepare Employee Attributes data
-            data[0].forEach(row => {
-                const empIdKey = row.employee_id || row.employeeId;
-                const empId = emailToIdMap.get(empIdKey);
-
-                if (empId) {
-                    attributesToCreate.push({
-                        employee: empId,
-                        fleet: newFleet._id,
-                        company: companyId,
-                        pickupLocation: {
-                            type: "Point",
-                            coordinates: [Number(row.pickup_lng) || 0, Number(row.pickup_lat) || 0]
-                        },
-                        priority: row.priority,
-                        timeWindow: {
-                            startTime: row.earliest_pickup,
-                            endTime: row.latest_drop
-                        },
-                        sharingPreference: row.sharing_preference,
-                        vehiclePreference: row.vehicle_preference,
-
-                    });
-                }
-            });
-
-            // Call Create Attributes directly via Model
-            if (attributesToCreate.length > 0) {
-                try {
-                    await EmployeeAttr.insertMany(attributesToCreate, { ordered: false });
-                } catch (attrError) {
-                    console.warn("Attribute creation warning:", attrError.message);
-                }
-            }
-
-            res.status(201).json({
-                success: true,
-                message: "Fleet processed successfully",
-                fleet: newFleet,
-                vehicleCount: createdVehicles.length,
-                employeeCount: empResult.count
-            });
-
-        } else {
-            res.status(201).json({
-                success: true,
-                message: "Fleet processed. No employees found.",
-                fleet: newFleet,
-                vehicleCount: createdVehicles.length,
-                employeeCount: 0
-            });
-        }
-
+        const result = await processFleetData(companyId, data, days);
+        res.status(201).json(result);
     } catch (error) {
         console.error("Fleet creation error:", error);
         res.status(500).json({

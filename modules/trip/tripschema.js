@@ -31,7 +31,7 @@ const tripSchema = new Schema(
                 employee: {
                     type: Schema.Types.ObjectId,
                     ref: "Employee",
-                    required: true
+                    required: false
                 },
                 location: {
                     type: {
