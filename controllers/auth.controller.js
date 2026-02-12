@@ -11,6 +11,7 @@ const generateToken = (user, role) => {
 };
 
 export const loginEmployee = (req, res, next) => {
+    console.log("hello");
     passport.authenticate("employee-local", { session: false }, (err, user, info) => {
         if (err) {
             return next(err);

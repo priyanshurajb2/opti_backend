@@ -130,6 +130,7 @@ const getEmployeeProfile = async (req, res) => {
         const employee = await Employee.findById(id).select('-password').populate('company', 'name');
         
         if (!employee) {
+            console.log("No employee found with that ID");
             return res.status(404).json({ success: false, message: "Employee not found" });
         }
 
