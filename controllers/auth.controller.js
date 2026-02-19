@@ -1,6 +1,6 @@
-// Controller for handling authentication
 import jwt from "jsonwebtoken";
 import passport from "passport";
+import TokenBlacklist from "../modules/login/tokenBlacklistSchema.js";
 
 const generateToken = (user, role) => {
     return jwt.sign(
@@ -51,11 +51,27 @@ export const loginCompany = (req, res, next) => {
 };
 
 export const googleCallback = (req, res) => {
-    // req.user contains the authenticated company populated by passport
+    // Passport has already authenticated the user and put them in req.user
     const token = generateToken(req.user, "company");
     
-    // Redirect to frontend with token
+    // Redirect back to the frontend with the token
     res.redirect(`http://localhost:5173/auth/success?token=${token}&role=company&id=${req.user._id}&setup=${req.user.setup}`);
+};
+
+export const logout = async (req, res) => {
+    try {
+        const authHeader = req.headers['authorization'];
+        if (authHeader) {
+            const token = authHeader.split(' ')[1]; // Bearer <token>
+            if (token) {
+                await TokenBlacklist.create({ token });
+            }
+        }
+        res.json({ message: "Logged out successfully" });
+    } catch (error) {
+        // Even if there's a duplicate error (token already blacklisted), we treat it as success
+        res.status(200).json({ message: "Logged out successfully" }); 
+    }
 };
 
 

@@ -11,7 +11,7 @@ const createCompany = async (req, res) => {
     try {
         const { name, email, googleId } = req.body;
         
-        // generate a default password
+        // Assign temporary password
         const password = generatePassword(10);
 
         const company = await Company.create({
@@ -41,7 +41,7 @@ const createCompany = async (req, res) => {
 };
 
 
-// update Company details
+// Modify company profile
 const updateCompany = async (req, res) => {
     try {
         const { id } = req.params;
@@ -71,7 +71,7 @@ const updateCompany = async (req, res) => {
     }
 };
 
-// get Company Dashboard Data Stats
+// Aggregated stats for the main dashboard
 const getCompanyDashboard = async (req, res) => {
     try {
         const { id } = req.params;
@@ -111,13 +111,13 @@ const getCompanyDashboard = async (req, res) => {
 };
 
 
-// get Company Fleets
+// List fleets with pagination
 const getCompanyFleets = async (req, res) => {
     try {
-        // pagination params
+        // Handle page/limit for large lists
         const { id } = req.params;
         const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 10;
+        const limit = parseInt(req.query.limit) || 20;
         const skip = (page - 1) * limit;
 
         const fleets = await Fleet.find({ company: id })
@@ -140,12 +140,12 @@ const getCompanyFleets = async (req, res) => {
     }
 };
 
-// get all employees of a company
+// List employees with pagination
 const getCompanyEmployees = async (req, res) => {
     try {
         const { id } = req.params;
         const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 10;
+        const limit = parseInt(req.query.limit) || 20;
         const skip = (page - 1) * limit;
 
         const employees = await Employee.find({ company: id })
@@ -170,12 +170,12 @@ const getCompanyEmployees = async (req, res) => {
 };
 
 
-// get all vehicles of a company
+// List vehicles with pagination
 const getCompanyVehicles = async (req, res) => {
     try {
         const { id } = req.params;
         const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 10;
+        const limit = parseInt(req.query.limit) || 20;
         const skip = (page - 1) * limit;
 
         const vehicles = await Vehicle.find({ company: id })
