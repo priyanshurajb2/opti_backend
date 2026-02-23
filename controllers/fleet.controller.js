@@ -77,6 +77,8 @@ export const processFleetData = async (companyId, data, days, providedOptimizerR
         priority_5: Number(fleetConfigRow.priority_5_max_delay_min) || 45
     };
 
+    const metrics = optimizerResult && optimizerResult.metrics ? optimizerResult.metrics : {};
+
     const newFleet = await Fleet.create({
         fleetId: `FLEET-${fileName ? fileName.split('.')[0] : Date.now()}`,
         company: companyId,
@@ -87,7 +89,19 @@ export const processFleetData = async (companyId, data, days, providedOptimizerR
         },
         max_delay: maxDelayDefaults,
         objectiveCostWeight: weights.cost,
-        objectiveTimeWeight: weights.time
+        objectiveTimeWeight: weights.time,
+        metrics: {
+            base_cost: metrics.base_cost,
+            optimized_cost: metrics.optimized_cost,
+            cost_savings_pct: metrics.cost_savings_pct,
+            base_time_min: metrics.base_time_min,
+            optimized_time_min: metrics.optimized_time_min,
+            time_savings_pct: metrics.time_savings_pct,
+            total_drop_delay: metrics.total_drop_delay,
+            unassigned_count: metrics.unassigned_count,
+            unassigned_ids: metrics.unassigned_ids,
+            violations: metrics.violations
+        }
     });
 
 

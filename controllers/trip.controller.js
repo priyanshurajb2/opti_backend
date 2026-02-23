@@ -119,8 +119,8 @@ export const processCreateTrips = async (fleetId, date, optimizerResult) => {
             // Timing Logic:
             // 'pickup_min' is the ACTUAL arrival time (with delay).
             // We deduce PLANNED time by subtracting the delay.
-            const pDelay = assign.pickup_delay || 0; 
-            const dDelay = assign.drop_delay || 0;
+            const pDelay = assign.p_delay !== undefined ? assign.p_delay : (assign.pickup_delay || 0); 
+            const dDelay = assign.d_delay !== undefined ? assign.d_delay : (assign.drop_delay || 0);
             const pActual = assign.pickup_min;
             const pPlanned = pActual - pDelay;
 
@@ -206,12 +206,8 @@ export const processCreateTrips = async (fleetId, date, optimizerResult) => {
             // Includes the first deadhead leg which endMin - startMin misses
             const totalDuration = tripDistance / vehicleData.avgSpeedKmMin;
 
-            // C: Total Cost
-            const totalCost = parseFloat((tripDistance * vehicleData.costPerKm).toFixed(2));
-            
-            // D: Savings Analysis (Pooling vs. Individual)
-            let baselineCost = 0;
-            let baselineTime = 0;
+            // C: Old Distance Calculation
+            let oldDistance = 0;
 
             // Scenario: Non-optimised = Individual round trips (Office -> Home -> Office) for each employee
             assignments.forEach(assign => {
@@ -223,32 +219,25 @@ export const processCreateTrips = async (fleetId, date, optimizerResult) => {
                 // Non-Optimised Distance = Round Trip (2 * One Way)
                 const indDistance = oneWayDist * 2;
                 
-                baselineCost += indDistance * vehicleData.costPerKm;
-                
-                // Estimate time: distance / vehicle specific speed
-                baselineTime += (indDistance / vehicleData.avgSpeedKmMin); 
+                oldDistance += indDistance; 
             });
-
-            const costSavings = parseFloat((baselineCost - totalCost).toFixed(2));
-            const timeSavings = parseFloat((baselineTime - totalDuration).toFixed(2));
 
             // --- DEBUG LOGGING ---
             try {
                 let logEntry = `\n[${new Date().toISOString()}] VEHICLE: ${vehicleData.name} | TRIP #${tripNum}\n`;
-                logEntry += `OPTIMIZED -> Dist: ${tripDistance.toFixed(2)} km, Cost: ${totalCost}, Duration: ${totalDuration.toFixed(2)} min\n`;
+                logEntry += `OPTIMIZED -> Dist: ${tripDistance.toFixed(2)} km, Duration: ${totalDuration.toFixed(2)} min\n`;
                 logEntry += optimizedPathLog; // Add the path breakdown here
                 logEntry += `BASELINE DETAILS:\n`;
                 
                 assignments.forEach(assign => {
                     const empData = employeeMap.get(assign.employee_id);
                     const name = empData ? empData.name : assign.employee_id;
-                    const empCoords = pickupCoords.get(`${vehicleId}_${assign.employee_id}`) || [0,0];
-                    const oneWay = calculateDistance(empCoords, officeCoords);
+                    const empCoords = pickupCoords.get(`${vehicleId}_${assign.employee_id}`) || [0,0]; // Corrected key access
+                    const oneWay = calculateDistance(empCoords, officeCoords); // Using officeCoords from context
                     logEntry += `  - User: ${name} | One-Way: ${oneWay.toFixed(2)} km | Round-Trip: ${(oneWay*2).toFixed(2)} km\n`;
                 });
                 
-                logEntry += `BASELINE TOTALS -> Cost: ${baselineCost.toFixed(2)}, Time: ${baselineTime.toFixed(2)}\n`;
-                logEntry += `SAVINGS -> Cost: ${costSavings.toFixed(2)} (${((costSavings/baselineCost)*100).toFixed(1)}%)\n`;
+                logEntry += `BASELINE TOTALS -> Old Distance: ${oldDistance.toFixed(2)}\n`;
                 logEntry += `--------------------------------------------------\n`;
 
                 fs.appendFileSync('metrics_debug.log', logEntry);
@@ -272,15 +261,7 @@ export const processCreateTrips = async (fleetId, date, optimizerResult) => {
                 endTime: finalStops[finalStops.length - 1].plannedTime,
                 totalDistance: parseFloat(tripDistance.toFixed(2)),
                 totalDuration: totalDuration,
-                optimisationMetrics: {
-                    totalCost: totalCost,
-                    totalTime: totalDuration,
-                    totalDelay: totalDelay
-                },
-                savings: {
-                    costSavings: costSavings,
-                    timeSavings: timeSavings
-                }
+                oldDistance: parseFloat(oldDistance.toFixed(2))
             });
         }
     }

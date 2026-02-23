@@ -88,14 +88,9 @@ const tripSchema = new Schema(
             type: Number, // In minutes
             default: 0
         },
-        optimisationMetrics: {
-            totalCost: Number,
-            totalTime: Number,
-            totalDelay: Number
-        },
-        savings :{
-            costSavings: Number,
-            timeSavings: Number,
+        oldDistance: {
+            type: Number,
+            default: 0
         }
     },
     { timestamps: true }

@@ -109,6 +109,11 @@ const updateEmployee = async (req, res) => {
     try {
         const employeeId = req.params.id;
         const updateData = req.body;
+        // hash password if it's being updated
+        if (updateData.password) {
+            const salt = await bcrypt.genSalt(10);
+            updateData.password = await bcrypt.hash(updateData.password, salt);
+        }
         const updatedEmployee = await Employee.findByIdAndUpdate(employeeId, updateData, { new: true });
 
         if (!updatedEmployee) {

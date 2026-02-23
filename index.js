@@ -11,6 +11,7 @@ import companyRoutes from "./routes/company.routes.js";
 import employeeRoutes from "./routes/employee.routes.js";
 import fleetRoutes from "./routes/fleet.routes.js";
 import tripRoutes from "./routes/trip.routes.js";
+import dynamicRoutes from "./routes/dynamic.route.js";
 
 // Load env variables
 dotenv.config();
@@ -40,6 +41,7 @@ app.use("/", uploadRoutes);
 app.use("/auth", loginRoutes);
 app.use("/fleet", fleetRoutes);
 app.use("/trip", tripRoutes);
+app.use("/dynamic", dynamicRoutes);
 
 app.listen(process.env.PORT, () => {
     console.log(`Server started on port ${process.env.PORT}`);

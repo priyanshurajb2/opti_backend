@@ -2,6 +2,8 @@ import Company from "../modules/company/companyschema.js";
 import Fleet from "../modules/fleet/fleetschema.js";
 import Employee from "../modules/employee/employeeschema.js";
 import Vehicle from "../modules/vehicle/vehicleschema.js";
+import bcrypt from 'bcrypt';
+
 
 const generatePassword = (length = 8) => {
     return "password123";
@@ -46,6 +48,11 @@ const updateCompany = async (req, res) => {
     try {
         const { id } = req.params;
         const updates = req.body;
+
+        if (updates.password) {
+            const salt = await bcrypt.genSalt(10);
+            updates.password = await bcrypt.hash(updates.password, salt);
+        }
 
         const company = await Company.findByIdAndUpdate(id, updates, {
             new: true,
