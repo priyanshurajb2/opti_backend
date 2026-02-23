@@ -47,15 +47,18 @@ const uploadFile = async (req, res) => {
     });
 
     try {
+      const optiUrl = process.env.OPTI_URL;
+      console.log("[uploadFile] resolved OPTI_URL:", optiUrl);
+      if (!optiUrl) {
+        throw new Error("OPTI_URL is not defined in environment");
+      }
       console.log(
         "[uploadFile] calling optimizer at:",
-        typeof OPTI_URL !== "undefined"
-          ? `${OPTI_URL}/api/optimizer/`
-          : process.env.OPTI_URL,
+        `${optiUrl}/api/optimizer/`,
       );
       console.log("[uploadFile] formData headers:", formData.getHeaders());
       const optimizerRes = await axios.post(
-        `${OPTI_URL}/api/optimizer/`,
+        `${optiUrl}/api/optimizer/`,
         formData,
         {
           headers: {
@@ -164,12 +167,10 @@ const uploadFile = async (req, res) => {
     const errorMsg = e.response?.data
       ? JSON.stringify(e.response.data)
       : e.message;
-    res
-      .status(500)
-      .json({
-        success: false,
-        message: "Optimizer service failed: " + errorMsg,
-      });
+    res.status(500).json({
+      success: false,
+      message: "Optimizer service failed: " + errorMsg,
+    });
   }
 };
 

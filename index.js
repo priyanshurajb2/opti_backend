@@ -44,6 +44,8 @@ app.use("/fleet", fleetRoutes);
 app.use("/trip", tripRoutes);
 app.use("/dynamic", dynamicRoutes);
 
+console.log(process.env.OPTI_URL, "found the opti url");
+
 app.listen(process.env.PORT, () => {
   console.log(`Server started on port ${process.env.PORT}`);
 });
