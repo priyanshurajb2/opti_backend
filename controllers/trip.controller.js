@@ -2,15 +2,32 @@ import Trip from "../modules/trip/tripschema.js";
 import Fleet from "../modules/fleet/fleetschema.js";
 import Vehicle from "../modules/vehicle/vehicleschema.js";
 import Employee from "../modules/employee/employeeschema.js";
+import fs from "fs";
 
-// Helper to convert minutes from midnight to HH:MM format
+// Helper: Turns minutes (e.g., 540) into a readable time string (e.g., "09:00")
 const minutesToTime = (mins) => {
     const h = Math.floor(mins / 60);
     const m = mins % 60;
     return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
 }
 
-// Internal function to process trip creation
+// Helper: Calculates the distance (km) between two points using the Haversine formula
+const calculateDistance = (coord1, coord2) => {
+    const toRad = (x) => (x * Math.PI) / 180;
+    const R = 6371; // Earth radius in km
+
+    const dLat = toRad(coord2[1] - coord1[1]);
+    const dLon = toRad(coord2[0] - coord1[0]);
+    const lat1 = toRad(coord1[1]);
+    const lat2 = toRad(coord2[1]);
+
+    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.sin(dLon / 2) * Math.sin(dLon / 2) * Math.cos(lat1) * Math.cos(lat2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+};
+
+// Logic: Core function that converts the Optimizer's raw data into Trip records in our DB
 export const processCreateTrips = async (fleetId, date, optimizerResult) => {
     if (!fleetId || !optimizerResult || !optimizerResult.vehicles) {
         throw new Error("Fleet ID and Optimizer Result are required");
@@ -21,16 +38,25 @@ export const processCreateTrips = async (fleetId, date, optimizerResult) => {
         throw new Error("Fleet not found");
     }
 
-    // Get all vehicles/employees to map IDs
+    // 1. Fetch references: Get all vehicles and employees so we can link them by ID
     const vehicles = await Vehicle.find({ fleet: fleetId });
-    const vehicleMap = new Map(vehicles.map(v => [v.vehicleId, v._id]));
+    // Map vehicle ID -> { _id, name, cost, avgSpeed, currentLocation }
+    const vehicleMap = new Map(vehicles.map(v => [v.vehicleId, { 
+        _id: v._id, 
+        name: v.vehicleId,
+        costPerKm: v.costPerKm || 15,
+        // Default to 0.5 km/min (30km/h) if performance data is missing
+        avgSpeedKmMin: (v.performance?.averageSpeed || 30) / 60,
+        currentLocation: v.currentLocation?.coordinates
+    }]));
 
     const employees = await Employee.find({ company: fleet.company });
-    const employeeMap = new Map(employees.map(e => [e.employeeId, e._id]));
+    const employeeMap = new Map(employees.map(e => [e.employeeId, { _id: e._id, name: e.name }]));
 
-    // Parse Coordinates from GeoJSON
+    // 2. Parse GeoJSON: Extract coordinates for pickups, dropoffs, and vehicle starts from Mapbox data
     const pickupCoords = new Map();
-    const dropCoords = new Map();  
+    const dropCoords = new Map();
+    const vehicleStartCoords = new Map(); 
 
     if (optimizerResult.mapbox_geojson && optimizerResult.mapbox_geojson.features) {
         optimizerResult.mapbox_geojson.features.forEach(feature => {
@@ -40,12 +66,14 @@ export const processCreateTrips = async (fleetId, date, optimizerResult) => {
             if (props.type === "pickup" && props.vehicle && props.employee) {
                 pickupCoords.set(`${props.vehicle}_${props.employee}`, feature.geometry.coordinates);
             } else if (props.type === "office_drop" && props.vehicle) {
-                    dropCoords.set(`${props.vehicle}`, feature.geometry.coordinates);
+                dropCoords.set(`${props.vehicle}`, feature.geometry.coordinates);
+            } else if (props.type === "vehicle_start" && props.vehicle) {
+                vehicleStartCoords.set(props.vehicle, feature.geometry.coordinates);
             }
         });
     }
 
-    // Group assignments by vehicle AND trip number
+    // 3. Grouping: The optimizer sends a flat list of assignments. We group them by Vehicle + Trip Number.
     const tripAssignments = {};
     
     optimizerResult.vehicles.forEach(assign => {
@@ -53,6 +81,7 @@ export const processCreateTrips = async (fleetId, date, optimizerResult) => {
         if (!tripAssignments[key]) {
             tripAssignments[key] = {
                 vehicleId: assign.vehicle,
+                tripNum: assign.trip, 
                 assignments: []
             };
         }
@@ -62,81 +91,177 @@ export const processCreateTrips = async (fleetId, date, optimizerResult) => {
     const tripsToCreate = [];
     const tripDate = date ? new Date(date) : new Date();
 
-    // Build Trips
+    // 4. Build Trips: Loop through each group and create a Trip document
     for (const group of Object.values(tripAssignments)) {
-        const { vehicleId, assignments } = group;
-        const vehicleObjectId = vehicleMap.get(vehicleId);
+        const { vehicleId, assignments, tripNum } = group;
+        const vehicleData = vehicleMap.get(vehicleId);
         
-        if (!vehicleObjectId) {
-                console.warn(`Vehicle ${vehicleId} not found in DB. Skipping.`);
-                continue;
+        if (!vehicleData) {
+            console.warn(`Vehicle ${vehicleId} not found in DB. Skipping.`);
+            continue;
         }
 
-        // Create stops for this specific trip
+        // Create the sequence of stops
         let allStops = [];
         let maxDropMin = 0;
-        let vehicleUserIdInfo = null;
+        let maxDropDelay = 0;
+        let totalDelay = 0;
 
         assignments.forEach(assign => {
-            const empObjectId = employeeMap.get(assign.employee_id);
-            if (!empObjectId) {
-                console.warn(`Employee ${assign.employee_id} not found in DB. Skipping stop.`);
+            const empData = employeeMap.get(assign.employee_id);
+            if (!empData) {
                 return;
             }
+            const empObjectId = empData._id;
 
-            // Pickup Stop
             const pCoords = pickupCoords.get(`${vehicleId}_${assign.employee_id}`) || [0, 0];
+            
+            // Timing Logic:
+            // 'pickup_min' is the ACTUAL arrival time (with delay).
+            // We deduce PLANNED time by subtracting the delay.
+            const pDelay = assign.p_delay !== undefined ? assign.p_delay : (assign.pickup_delay || 0); 
+            const dDelay = assign.d_delay !== undefined ? assign.d_delay : (assign.drop_delay || 0);
+            const pActual = assign.pickup_min;
+            const pPlanned = pActual - pDelay;
+
+            totalDelay += pDelay; 
+
             allStops.push({
                 stopType: "pickup",
                 employee: empObjectId,
-                location: {
-                    type: "Point",
-                    coordinates: pCoords
-                },
-                plannedTime: minutesToTime(assign.pickup_min),
-                rawTime: assign.pickup_min
+                location: { type: "Point", coordinates: pCoords },
+                plannedTime: minutesToTime(pPlanned),
+                actualTime: minutesToTime(pActual),
+                rawTime: pActual,
+                delay: pDelay
             });
 
-            // Track max drop time
+            // Track when the latest drop-off happens to set the trip end time
             if (assign.drop_min > maxDropMin) {
                 maxDropMin = assign.drop_min;
+                maxDropDelay = dDelay; 
             }
-            vehicleUserIdInfo = vehicleId;
         });
 
-        // Add ONE single dropoff stop at the end
+        // Always add the final stop: Office Drop-off
+        const officeCoords = dropCoords.get(vehicleId) || fleet.destination.coordinates || [0, 0];
+        
         if (allStops.length > 0) {
-             const dCoords = dropCoords.get(vehicleUserIdInfo) || [0, 0];
+             const dActual = maxDropMin;
+             const dPlanned = dActual - maxDropDelay;
+
+             // Add final drop delay to total trip delay metrics
+             totalDelay += maxDropDelay; 
+
              allStops.push({
                 stopType: "dropoff",
-                location: {
-                    type: "Point",
-                    coordinates: dCoords
-                },
-                plannedTime: minutesToTime(maxDropMin),
-                rawTime: maxDropMin
+                location: { type: "Point", coordinates: officeCoords },
+                plannedTime: minutesToTime(dPlanned),
+                actualTime: minutesToTime(dActual),
+                rawTime: dActual,
+                delay: maxDropDelay
             });
         }
 
-        // Sort stops by time
         allStops.sort((a, b) => a.rawTime - b.rawTime);
-
-        // Remove rawTime before saving
         const finalStops = allStops.map(({ rawTime, ...stop }) => stop);
 
         if (finalStops.length > 0) {
             const startMin = allStops[0].rawTime;
             const endMin = allStops[allStops.length - 1].rawTime;
             
+            // --- 5. Metrics Calculation ---
+            
+            // A: Initial Location
+            // Trip 1 starts at Vehicle's Current Location (from DB) or Optimizer Start. Subsequent trips start at the Office.
+            let initialLocCoords;
+            
+            if (tripNum === 1 || String(tripNum) === "1") {
+                // Priority: 1. DB Current Location 2. Optimizer Start 3. Fleet Destination
+                initialLocCoords = vehicleData.currentLocation || vehicleStartCoords.get(vehicleId) || fleet.destination.coordinates;
+            } else {
+                initialLocCoords = officeCoords;
+            }
+            
+            // B: Total Distance (Sum of all legs)
+            let tripDistance = 0;
+            let currentCoords = initialLocCoords;
+            
+            // For logging: Detailed breakdown of optimized path
+            let optimizedPathLog = `OPTIMIZED PATH BREAKDOWN:\n`;
+            optimizedPathLog += `  Start: [${initialLocCoords[0]}, ${initialLocCoords[1]}]\n`;
+
+            // Note: iterate finalStops to match the actual trip stops
+            finalStops.forEach((stop, index) => {
+                const stopCoords = stop.location.coordinates;
+                const segmentDist = calculateDistance(currentCoords, stopCoords);
+                tripDistance += segmentDist;
+                
+                optimizedPathLog += `  -> Stop ${index+1}: [${stopCoords[0]}, ${stopCoords[1]}] | Segment: ${segmentDist.toFixed(4)} km\n`;
+                currentCoords = stopCoords;
+            });
+            optimizedPathLog += `  = TOTAL SUM: ${tripDistance.toFixed(4)} km\n`;
+
+            // Calculate Total Duration based on Distance and Speed (more accurate than start-end time)
+            // Includes the first deadhead leg which endMin - startMin misses
+            const totalDuration = tripDistance / vehicleData.avgSpeedKmMin;
+
+            // C: Old Distance Calculation
+            let oldDistance = 0;
+
+            // Scenario: Non-optimised = Individual round trips (Office -> Home -> Office) for each employee
+            assignments.forEach(assign => {
+                const empCoords = pickupCoords.get(`${vehicleId}_${assign.employee_id}`) || [0,0];
+                
+                // Calculate One Way Distance: Employee <-> Office
+                const oneWayDist = calculateDistance(empCoords, officeCoords);
+                
+                // Non-Optimised Distance = Round Trip (2 * One Way)
+                const indDistance = oneWayDist * 2;
+                
+                oldDistance += indDistance; 
+            });
+
+            // --- DEBUG LOGGING ---
+            try {
+                let logEntry = `\n[${new Date().toISOString()}] VEHICLE: ${vehicleData.name} | TRIP #${tripNum}\n`;
+                logEntry += `OPTIMIZED -> Dist: ${tripDistance.toFixed(2)} km, Duration: ${totalDuration.toFixed(2)} min\n`;
+                logEntry += optimizedPathLog; // Add the path breakdown here
+                logEntry += `BASELINE DETAILS:\n`;
+                
+                assignments.forEach(assign => {
+                    const empData = employeeMap.get(assign.employee_id);
+                    const name = empData ? empData.name : assign.employee_id;
+                    const empCoords = pickupCoords.get(`${vehicleId}_${assign.employee_id}`) || [0,0]; // Corrected key access
+                    const oneWay = calculateDistance(empCoords, officeCoords); // Using officeCoords from context
+                    logEntry += `  - User: ${name} | One-Way: ${oneWay.toFixed(2)} km | Round-Trip: ${(oneWay*2).toFixed(2)} km\n`;
+                });
+                
+                logEntry += `BASELINE TOTALS -> Old Distance: ${oldDistance.toFixed(2)}\n`;
+                logEntry += `--------------------------------------------------\n`;
+
+                fs.appendFileSync('metrics_debug.log', logEntry);
+            } catch (err) {
+                console.error("Failed to write metrics log", err);
+            }
+            // --- END DEBUG LOGGING ---
+
             tripsToCreate.push({
                 fleet: fleet._id,
-                vehicle: vehicleObjectId,
+                vehicle: vehicleData._id,
+                days: fleet.weekdays,
                 date: tripDate,
                 status: "scheduled",
+                initialLocation: {
+                    type: "Point",
+                    coordinates: initialLocCoords
+                },
                 stops: finalStops,
                 startTime: finalStops[0].plannedTime,
                 endTime: finalStops[finalStops.length - 1].plannedTime,
-                totalDuration: endMin - startMin // Duration in minutes
+                totalDistance: parseFloat(tripDistance.toFixed(2)),
+                totalDuration: totalDuration,
+                oldDistance: parseFloat(oldDistance.toFixed(2))
             });
         }
     }
@@ -175,7 +300,7 @@ const getTrips = async (req, res) => {
             startTime,
             endTime,
             page = 1, 
-            limit = 10 
+            limit = 20 
         } = req.query;
 
         const query = {};

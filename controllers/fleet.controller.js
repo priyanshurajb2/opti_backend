@@ -4,8 +4,8 @@ import EmployeeAttr from "../modules/attributes/empattSchema.js";
 import Company from "../modules/company/companyschema.js";
 import { processCreateEmployees } from "./employee.controller.js";
 
-// Helper function to process fleet data
-export const processFleetData = async (companyId, data, days, providedOptimizerResult = null) => {
+// Main logic: Parse Excel data -> Create Fleet + Vehicles + Employees
+export const processFleetData = async (companyId, data, days, providedOptimizerResult = null, fileName = null) => {
     if (!companyId) {
         throw new Error("Company ID is required");
     }
@@ -56,7 +56,7 @@ export const processFleetData = async (companyId, data, days, providedOptimizerR
         throw new Error("Fleet destination (drop_lat/lng) missing in employee data.");
     }
 
-    // Check for fleet config in data
+    // Extract fleet configuration settings from metadata
     let fleetConfigRow = {};
     if (data[3]) {
             data[3].map(row => {
@@ -77,8 +77,10 @@ export const processFleetData = async (companyId, data, days, providedOptimizerR
         priority_5: Number(fleetConfigRow.priority_5_max_delay_min) || 45
     };
 
+    const metrics = optimizerResult && optimizerResult.metrics ? optimizerResult.metrics : {};
+
     const newFleet = await Fleet.create({
-        fleetId: `FLEET-${Date.now()}`,
+        fleetId: `FLEET-${fileName ? fileName.split('.')[0] : Date.now()}`,
         company: companyId,
         weekdays: days || ["Mon", "Tue", "Wed", "Thu", "Fri"],
         destination: {
@@ -87,11 +89,23 @@ export const processFleetData = async (companyId, data, days, providedOptimizerR
         },
         max_delay: maxDelayDefaults,
         objectiveCostWeight: weights.cost,
-        objectiveTimeWeight: weights.time
+        objectiveTimeWeight: weights.time,
+        metrics: {
+            base_cost: metrics.base_cost,
+            optimized_cost: metrics.optimized_cost,
+            cost_savings_pct: metrics.cost_savings_pct,
+            base_time_min: metrics.base_time_min,
+            optimized_time_min: metrics.optimized_time_min,
+            time_savings_pct: metrics.time_savings_pct,
+            total_drop_delay: metrics.total_drop_delay,
+            unassigned_count: metrics.unassigned_count,
+            unassigned_ids: metrics.unassigned_ids,
+            violations: metrics.violations
+        }
     });
 
 
-    // PROCESS VEHICLES (data[1])
+    // 1. Process Vehicle Sheet
     const vehicleRawData = data[1] || [];
     const vehiclesToCreate = vehicleRawData.map(veh => ({
         vehicleId: veh.vehicle_id,
@@ -120,12 +134,12 @@ export const processFleetData = async (companyId, data, days, providedOptimizerR
     const createdVehicles = await Vehicle.insertMany(vehiclesToCreate);
 
 
-    // PROCESS EMPLOYEES
+    // 2. Process Employee Sheet
     const employeeRawData = data[0] || [];
     let empResult = { results: [] };
 
     if (employeeRawData.length > 0) {
-        //fetch all employees of this company to check existing ones
+        // Filter out employees that already exist to avoid duplicates
         const existingEmployeesRes = await Company.findById(companyId).populate('employees');
         const existingEmployees = existingEmployeesRes.employees || [];
         const existingEmployeeIds = new Set(existingEmployees.map(emp => emp.employeeId));
@@ -161,7 +175,7 @@ export const processFleetData = async (companyId, data, days, providedOptimizerR
 
         const attributesToCreate = [];
 
-        // Prepare Employee Attributes data
+        // Map Excel rows to Employee Attribute models
         data[0].forEach(row => {
             const empIdKey = row.employee_id || row.employeeId;
             const empId = emailToIdMap.get(empIdKey);
@@ -187,7 +201,7 @@ export const processFleetData = async (companyId, data, days, providedOptimizerR
             }
         });
 
-        // Call Create Attributes directly via Model
+        // Save all employee attributes
         if (attributesToCreate.length > 0) {
             try {
                 await EmployeeAttr.insertMany(attributesToCreate, { ordered: false });
@@ -239,7 +253,7 @@ const getFleetVehicles = async (req, res) => {
     try {
         const { id } = req.params;
         const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 10;
+        const limit = parseInt(req.query.limit) || 20;
         const skip = (page - 1) * limit;
 
         const vehicles = await Vehicle.find({ fleet: id })
@@ -266,7 +280,7 @@ const getFleetEmployees = async (req, res) => {
     try {
         const { id } = req.params;
         const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 10;
+        const limit = parseInt(req.query.limit) || 20;
         const skip = (page - 1) * limit;
 
         // Fetch fleet attributes and populate basic employee info
@@ -326,7 +340,7 @@ const getFleetById = async (req, res) => {
 // Get fleets with flexible filtering (days, company)
 const getFleets = async (req, res) => {
     try {
-        const { days, company, page = 1, limit = 10 } = req.query;
+        const { days, company, page = 1, limit = 20 } = req.query;
         let query = {};
 
         if (days) {

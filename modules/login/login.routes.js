@@ -1,7 +1,7 @@
 // routes for handling authentication
 import express from "express";
 import passport from "passport";
-import { loginEmployee, loginCompany, googleCallback } from "../../controllers/auth.controller.js";
+import { loginEmployee, loginCompany, googleCallback, logout } from "../../controllers/auth.controller.js";
 
 const router = express.Router();
 
@@ -48,8 +48,6 @@ router.get("/verify", passport.authenticate("jwt", { session: false }), (req, re
  * @route POST /auth/logout
  * @desc Logout user (Client-side token removal instruction)
  */
-router.post("/logout", (req, res) => {
-    res.json({ message: "Logged out (Client should remove token)" });
-});
+router.post("/logout", logout);
 
 export default router;

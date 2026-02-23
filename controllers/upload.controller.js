@@ -17,12 +17,12 @@ const uploadFile = async (req, res) => {
         try {
             days = daysStr ? JSON.parse(daysStr) : [];
         } catch (e) {
-             days = ["Mon", "Tue", "Wed", "Thu", "Fri"]; // fallback
+             days = ["Mon", "Tue", "Wed", "Thu", "Fri"]; 
         }
 
-        // Send file to optimizer using axios and form-data for reliability
+        // Send the file to our Python optimizer service
         const formData = new FormData();
-        // Append the file stream directly. form-data handles streams well and sets correct headers
+        // Stream the file directly to keep memory usage low
         formData.append("file", fs.createReadStream(req.file.path), {
             filename: req.file.originalname,
             contentType: req.file.mimetype
@@ -38,7 +38,7 @@ const uploadFile = async (req, res) => {
         
         const optimizerResult = optimizerRes.data;
 
-        // Process file for DB creation
+        // Open the Excel file to process fleet data for our DB
         const workbook = xlsx.readFile(req.file.path);
         
         const data = [];
@@ -47,9 +47,9 @@ const uploadFile = async (req, res) => {
             data.push(sheetData); 
         });
         
-        const result = await processFleetData(companyId, data, days, optimizerResult);
+        const result = await processFleetData(companyId, data, days, optimizerResult, req.file.filename);
         
-        // After fleet creation, create trips
+        // Once the fleet is ready, generate the trips immediately
         if (result.success && result.fleet && result.fleet._id) {
             try {
                 const trips = await processCreateTrips(result.fleet._id, new Date(), optimizerResult);

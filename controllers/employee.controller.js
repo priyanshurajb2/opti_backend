@@ -9,7 +9,7 @@ const generatePassword = (length = 8) => {
 };
 
 export const processCreateEmployees = async (employees) => {
-    // fetch company
+    // Find the company first to ensure it exists
     const companyId = employees[0].company;
     const company = await Company.findById(companyId);
     if (!company) throw new Error('Company not found');
@@ -17,7 +17,7 @@ export const processCreateEmployees = async (employees) => {
     const sanitizedCompanyName = company.name.toLowerCase().replace(/[^a-z0-9]/g, '');
     const processedEmployees = [];
 
-    // generate random emails and hashed passwords
+    // Create unique credentials (email/password) for each new employee
     for (const emp of employees) {
         let email;
         const cleanName = emp.name.split(' ')[0].toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -36,15 +36,14 @@ export const processCreateEmployees = async (employees) => {
         });
     }
 
-    // write in bulk to DB
-    // saves time
+    // Bulk insert for better performance
     const empRes =  await Employee.insertMany(processedEmployees);
 
     return empRes.map(emp => ({
         success: true,
         employee: emp,
         id: emp._id,
-        credentials: { email: emp.email } // simplified
+        credentials: { email: emp.email } 
     }));
 };
 
@@ -73,7 +72,7 @@ const createEmployee = async (req, res) => {
     }
 };
 
-//attribute for employees based on their fleet assignments
+// Link attributes (preferences, location) to employees
 const createEmployeeAttributes = async (req, res) => {
     try {
         const attributes = req.body;
@@ -84,7 +83,7 @@ const createEmployeeAttributes = async (req, res) => {
 
         console.log("Creating Employee Attributes:", attributes);
 
-        // Use ordered: false to continue inserting even if some fail
+        // 'ordered: false' keeps going even if one insert fails
         const result = await EmployeeAttr.insertMany(attributes, { ordered: false });
 
         res.status(201).json({
@@ -105,11 +104,16 @@ const createEmployeeAttributes = async (req, res) => {
     }
 };
 
-// update employee details
+// Update existing employee record
 const updateEmployee = async (req, res) => {
     try {
         const employeeId = req.params.id;
         const updateData = req.body;
+        // hash password if it's being updated
+        if (updateData.password) {
+            const salt = await bcrypt.genSalt(10);
+            updateData.password = await bcrypt.hash(updateData.password, salt);
+        }
         const updatedEmployee = await Employee.findByIdAndUpdate(employeeId, updateData, { new: true });
 
         if (!updatedEmployee) {
@@ -123,7 +127,7 @@ const updateEmployee = async (req, res) => {
 }
 
 
-// get employee profile using id
+// Public profile fetch
 const getEmployeeProfile = async (req, res) => {
     try {
         const { id } = req.params;
@@ -147,7 +151,7 @@ const getEmployeeProfile = async (req, res) => {
 };
 
 
-// get all ride details for an employee
+// Fetch ride stats for the dashboard
 const getEmployeeRideDetails = async (req, res) => {
     try {
         const { id } = req.params;
@@ -183,7 +187,7 @@ const getEmployeeRideDetails = async (req, res) => {
     }
 };
 
-// get all fleets assigned to an employee
+// List all fleets this employee belongs to
 const getEmployeeFleets = async (req, res) => {
     try {
         const { id } = req.params;
