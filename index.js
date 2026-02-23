@@ -41,6 +41,12 @@ app.use(express.json());
 
 connectDB();
 
+app.use((req, res, next) => {
+  console.log("Origin:", req.headers.origin);
+  console.log("Method:", req.method);
+  next();
+});
+
 app.use(passport.initialize());
 
 app.use("/vehicle", vehicleRoutes);
