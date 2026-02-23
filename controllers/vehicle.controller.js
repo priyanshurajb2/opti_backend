@@ -8,7 +8,7 @@ const fetchAllVehicles = async (req, res) => {
 
         const query = {};
 
-        // Support both fleet_id and fleet (consistency)
+        // Normalize fleet ID parameter
         const targetFleetId = fleet_id || fleet;
         if (targetFleetId) {
              if (!mongoose.Types.ObjectId.isValid(targetFleetId)) {
@@ -31,13 +31,13 @@ const fetchAllVehicles = async (req, res) => {
 
         // Calculate Metrics
 
-        // Total Vehicles, seating capacity, cost per km
+        // 1. Basic aggregates: counts and sums
         const totalVehicles = vehiclesRes.length;
         const totalSeatingCapacity = vehiclesRes.reduce((acc, vehicle) => acc + vehicle.seatingCapacity, 0);
         const totalCostPerKm = vehiclesRes.reduce((acc, vehicle) => acc + vehicle.costPerKm, 0);
 
 
-        // Distribution by fuel type and vehicle mode
+        // 2. Breakdown by category (Fuel, Mode, Type)
         const fuelTypeDistribution = vehiclesRes.reduce((acc, vehicle) => {
             acc[vehicle.fuelType] = (acc[vehicle.fuelType] || 0) + 1;
             return acc;
@@ -53,7 +53,7 @@ const fetchAllVehicles = async (req, res) => {
             return acc;
         }, {});
 
-        // Average performance metrics
+        // 3. Averages (Speed, Mileage, Age)
         const averageMileage = vehiclesRes.reduce((acc, vehicle) => acc + (vehicle.performance.averageMileage || 0), 0) / totalVehicles;
 
         const averageSpeed = vehiclesRes.reduce((acc, vehicle) => acc + (vehicle.performance.averageSpeed || 0), 0) / totalVehicles;
@@ -61,7 +61,7 @@ const fetchAllVehicles = async (req, res) => {
         const averageVehicleAge = vehiclesRes.reduce((acc, vehicle) => acc + (vehicle.performance.vehicleAge || 0), 0) / totalVehicles;
 
 
-        // Compile all metrics
+        // Final Logic: object construction
         const metrics = {
             totalVehicles,
             averageSeatingCapacity: totalSeatingCapacity / totalVehicles,
@@ -81,7 +81,7 @@ const fetchAllVehicles = async (req, res) => {
     }
 }
 
-// Get vehicle by ID
+// Single vehicle lookup
 const fetchVehicleById = async (req, res) => {
     try {
         const vehicle = await Vehicle.findById(req.params.id);
@@ -94,7 +94,7 @@ const fetchVehicleById = async (req, res) => {
     }
 }
 
-// Create new vehicles
+// Bulk vehicle creation
 const createVehicle = async (req, res) => {
     try {
         const vehicles = req.body;
@@ -116,7 +116,7 @@ const createVehicle = async (req, res) => {
 
         const companyId = fleet.company;
 
-        // Attach company ID to each vehicle
+        // Ensure every vehicle is linked to the company and fleet
 
         const vehiclesPayload = vehicles.map(v => ({
             ...v,
@@ -124,7 +124,7 @@ const createVehicle = async (req, res) => {
             fleet: fleetId
         }));
 
-        // Bulk Create
+        // Save all vehicles at once
         const createdVehicles = await Vehicle.create(vehiclesPayload);
 
         res.status(201).json({

@@ -41,6 +41,18 @@ const fleetSchema = new Schema(
         objectiveTimeWeight : {
             type : Number,
             required : true
+        },
+        metrics: {
+            base_cost: Number,
+            optimized_cost: Number,
+            cost_savings_pct: Number,
+            base_time_min: Number,
+            optimized_time_min: Number,
+            time_savings_pct: Number,
+            total_drop_delay: Number,
+            unassigned_count: Number,
+            unassigned_ids: [String],
+            violations: [String]
         }
     }, { timestamps: true
     }

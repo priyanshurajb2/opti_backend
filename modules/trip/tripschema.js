@@ -12,14 +12,25 @@ const tripSchema = new Schema(
             ref: "Vehicle",
             required: true
         },
-        date: {
-            type: Date,
+        days: {
+            type: [String],
             required: true
         },
         status: {
             type: String,
             enum: ["scheduled", "in-progress", "completed", "cancelled"],
             default: "scheduled"
+        },
+        initialLocation: {
+            type: {
+                type: String,
+                enum: ["Point"],
+                default: "Point"
+            },
+            coordinates: {
+                type: [Number], // [longitude, latitude]
+                required: true
+            }
         },
         stops: [
             {
@@ -49,12 +60,16 @@ const tripSchema = new Schema(
                     required: true
                 },
                 actualTime: {
-                    type: Date
+                    type: String
                 },
                 status: {
                     type: String,
                     enum: ["pending", "completed", "skipped"],
                     default: "pending"
+                },
+                delay : {
+                    type: Number, // delay in minutes
+                    default: 0
                 }
             }
         ],
@@ -72,13 +87,17 @@ const tripSchema = new Schema(
         totalDuration: {
             type: Number, // In minutes
             default: 0
+        },
+        oldDistance: {
+            type: Number,
+            default: 0
         }
     },
     { timestamps: true }
 );
 
-tripSchema.index({ fleet: 1, date: 1 });
-tripSchema.index({ vehicle: 1, date: 1 });
+tripSchema.index({ fleet: 1, days: 1 });
+tripSchema.index({ vehicle: 1, days: 1 });
 
 const Trip = model("Trip", tripSchema);
 export default Trip;

@@ -2,6 +2,8 @@ import Company from "../modules/company/companyschema.js";
 import Fleet from "../modules/fleet/fleetschema.js";
 import Employee from "../modules/employee/employeeschema.js";
 import Vehicle from "../modules/vehicle/vehicleschema.js";
+import bcrypt from 'bcrypt';
+
 
 const generatePassword = (length = 8) => {
     return "password123";
@@ -11,7 +13,7 @@ const createCompany = async (req, res) => {
     try {
         const { name, email, googleId } = req.body;
         
-        // generate a default password
+        // Assign temporary password
         const password = generatePassword(10);
 
         const company = await Company.create({
@@ -41,11 +43,16 @@ const createCompany = async (req, res) => {
 };
 
 
-// update Company details
+// Modify company profile
 const updateCompany = async (req, res) => {
     try {
         const { id } = req.params;
         const updates = req.body;
+
+        if (updates.password) {
+            const salt = await bcrypt.genSalt(10);
+            updates.password = await bcrypt.hash(updates.password, salt);
+        }
 
         const company = await Company.findByIdAndUpdate(id, updates, {
             new: true,
@@ -71,7 +78,7 @@ const updateCompany = async (req, res) => {
     }
 };
 
-// get Company Dashboard Data Stats
+// Aggregated stats for the main dashboard
 const getCompanyDashboard = async (req, res) => {
     try {
         const { id } = req.params;
@@ -111,13 +118,13 @@ const getCompanyDashboard = async (req, res) => {
 };
 
 
-// get Company Fleets
+// List fleets with pagination
 const getCompanyFleets = async (req, res) => {
     try {
-        // pagination params
+        // Handle page/limit for large lists
         const { id } = req.params;
         const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 10;
+        const limit = parseInt(req.query.limit) || 20;
         const skip = (page - 1) * limit;
 
         const fleets = await Fleet.find({ company: id })
@@ -140,12 +147,12 @@ const getCompanyFleets = async (req, res) => {
     }
 };
 
-// get all employees of a company
+// List employees with pagination
 const getCompanyEmployees = async (req, res) => {
     try {
         const { id } = req.params;
         const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 10;
+        const limit = parseInt(req.query.limit) || 20;
         const skip = (page - 1) * limit;
 
         const employees = await Employee.find({ company: id })
@@ -170,12 +177,12 @@ const getCompanyEmployees = async (req, res) => {
 };
 
 
-// get all vehicles of a company
+// List vehicles with pagination
 const getCompanyVehicles = async (req, res) => {
     try {
         const { id } = req.params;
         const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 10;
+        const limit = parseInt(req.query.limit) || 20;
         const skip = (page - 1) * limit;
 
         const vehicles = await Vehicle.find({ company: id })

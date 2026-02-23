@@ -4,6 +4,7 @@ import { Strategy as JwtStrategy, ExtractJwt } from "passport-jwt";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20"; 
 import employeeschema from "../employee/employeeschema.js";
 import companyschema from "../company/companyschema.js";
+import TokenBlacklist from "./tokenBlacklistSchema.js";
 
 // PASSPORT STRATEGY
 passport.use('employee-local', new LocalStrategy(
@@ -134,11 +135,21 @@ passport.use('google-company', new GoogleStrategy({
 // JWT STRATEGY
 const jwtOptions = {
     jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
-    secretOrKey: process.env.JWT_SECRET || "your-secret-key"
+    secretOrKey: process.env.JWT_SECRET || "your-secret-key",
+    passReqToCallback: true
 };
 
-passport.use('jwt', new JwtStrategy(jwtOptions, async (jwt_payload, done) => {
+passport.use('jwt', new JwtStrategy(jwtOptions, async (req, jwt_payload, done) => {
     try {
+        // Check if token is blacklisted
+        const token = ExtractJwt.fromAuthHeaderAsBearerToken()(req);
+        if (token) {
+            const isBlacklisted = await TokenBlacklist.exists({ token });
+            if (isBlacklisted) {
+                return done(null, false, { message: "Token is invalidated" });
+            }
+        }
+
         let user = null;
         let fetchUser = null;
 

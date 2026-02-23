@@ -40,7 +40,7 @@ const employeeAttrSchema = new Schema({
     },
     sharingPreference: {
         type: String,
-        enum: ["single", "double", "triple"],
+        enum: ["single", "double", "triple", "any"],
     },
     vehiclePreference: {
         type: String,
