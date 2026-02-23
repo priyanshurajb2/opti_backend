@@ -39,12 +39,12 @@ export const processFleetData = async (companyId, data, days, providedOptimizerR
             "metadata" : data[3],
         }
 
-        const optimizerRes = await fetch("http://localhost:8000/api/optimizer/json", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify(dataPass)
+        const optimizerRes = await fetch(`${OPTI_URL}/api/optimizer/json`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(dataPass),
         });
         optimizerResult = await optimizerRes.json();
     }

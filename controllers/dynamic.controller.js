@@ -132,13 +132,17 @@ export const processDynamicUpdate = async (req, res) => {
         formData.append("company_id", companyId);
         
         // Pass company_id as query param as well to cover both cases
-        const optimizerRes = await axios.post(`http://localhost:8000/api/dynamic?company_id=${companyId}`, formData, {
+        const optimizerRes = await axios.post(
+          `${OPTI_URL}/api/dynamic?company_id=${companyId}`,
+          formData,
+          {
             headers: {
-                ...formData.getHeaders()
+              ...formData.getHeaders(),
             },
             maxBodyLength: Infinity,
-            maxContentLength: Infinity
-        });
+            maxContentLength: Infinity,
+          },
+        );
 
         // Clean up temporary file
         try {

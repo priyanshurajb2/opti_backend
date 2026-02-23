@@ -28,13 +28,17 @@ const uploadFile = async (req, res) => {
             contentType: req.file.mimetype
         });
         
-        const optimizerRes = await axios.post("http://localhost:8000/api/optimizer/", formData, {
+        const optimizerRes = await axios.post(
+          `${OPTI_URL}/api/optimizer/`,
+          formData,
+          {
             headers: {
-                ...formData.getHeaders()
+              ...formData.getHeaders(),
             },
             maxBodyLength: Infinity,
-            maxContentLength: Infinity
-        });
+            maxContentLength: Infinity,
+          },
+        );
         
         const optimizerResult = optimizerRes.data;
 
