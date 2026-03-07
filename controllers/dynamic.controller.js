@@ -19,7 +19,7 @@ const __dirname = path.dirname(__filename);
 export const processDynamicUpdate = async (req, res) => {
     try {
         const { companyId, fleetId, changes } = req.body;
-
+        console.log("Received dynamic update request:", { companyId, fleetId, changes });
         if (!companyId || !fleetId || !changes) {
             return res.status(400).json({ success: false, message: "Missing required fields" });
         }
@@ -37,6 +37,7 @@ export const processDynamicUpdate = async (req, res) => {
         const filePath = path.join(uploadsDir, `${fleetId_num}.xlsx`);
 
         if (!fs.existsSync(filePath)) {
+            console.log("Fleet data file not found at path:", filePath);
             return res.status(404).json({ success: false, message: "Fleet data file not found" });
         }
 

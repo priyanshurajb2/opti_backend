@@ -375,4 +375,20 @@ const getFleets = async (req, res) => {
     }
 }
 
-export { createFleet, getFleets, getFleetVehicles, getFleetEmployees, getFleetById };
+const deleteFleet = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const deletedFleet = await Fleet.findByIdAndDelete(id);
+        if (!deletedFleet) {
+            return res.status(404).json({ success: false, message: "Fleet not found" });
+        }
+        // Optionally, you can also delete related vehicles and employee attributes here
+        await Vehicle.deleteMany({ fleet: id });
+        await EmployeeAttr.deleteMany({ fleet: id });
+        res.json({ success: true, message: "Fleet and related data deleted successfully" });
+    } catch (e) {
+        res.status(500).json({ success: false, message: e.message });
+    }
+}
+
+export { createFleet, getFleets, getFleetVehicles, getFleetEmployees, getFleetById, deleteFleet };

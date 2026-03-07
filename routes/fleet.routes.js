@@ -1,11 +1,5 @@
 import express from "express";
-import mongoose from "mongoose";
-import Fleet from "../modules/fleet/fleetschema.js";
-import Vehicle from "../modules/vehicle/vehicleschema.js";
-import Employee from "../modules/employee/employeeschema.js";
-import EmployeeAttr from "../modules/attributes/empattSchema.js";
-import Company from "../modules/company/companyschema.js";
-import { createFleet, getFleets, getFleetVehicles, getFleetEmployees, getFleetById } from "../controllers/fleet.controller.js";
+import { createFleet, getFleets, getFleetVehicles, getFleetEmployees, getFleetById, deleteFleet } from "../controllers/fleet.controller.js";
 import { requireAuth } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
@@ -54,5 +48,14 @@ router.get("/:id/employees", requireAuth, getFleetEmployees);
  * @note Prefer using /upload endpoint for spreadsheet-based creation
  */
 router.post("/create", requireAuth, createFleet);
+
+// DELETE FLEET ROUTE
+/**
+ * @route DELETE /fleet/:id
+ * @desc Deletes a Fleet/Roster by its ID. Also removes all associated EmployeeAttr records.
+ * @param {string} id - The Fleet's unique ID
+ * @note This is a destructive action and should be used with caution. Consider implementing a "soft delete" in the future.
+ */
+router.delete("/:id", deleteFleet);
 
 export default router;
