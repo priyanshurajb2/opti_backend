@@ -53,7 +53,11 @@ const fleetSchema = new Schema(
             unassigned_count: Number,
             unassigned_ids: [String],
             violations: [String]
-        }
+        }, 
+        link: {
+          type: String,
+          required: true
+    },
     }, { timestamps: true
     }
 );

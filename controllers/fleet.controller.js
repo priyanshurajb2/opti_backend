@@ -242,6 +242,7 @@ export const processFleetData = async (
   companyId,
   data,
   days,
+  url,
   providedOptimizerResult = null,
   fileName = null,
 ) => {
@@ -395,6 +396,7 @@ export const processFleetData = async (
     objectiveCostWeight: weights.cost,
     objectiveTimeWeight: weights.time,
     metrics: metrics,
+    link: url
   });
 
   console.log("✅ Fleet created:", newFleet._id);
