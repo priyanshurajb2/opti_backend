@@ -46,6 +46,12 @@ export const processFleetData = async (companyId, data, days, providedOptimizerR
           },
           body: JSON.stringify(dataPass),
         });
+
+        if (!optimizerRes.ok) {
+          const text = await optimizerRes.text();
+          throw new Error(`Optimizer service failed: ${text}`);
+        }
+
         optimizerResult = await optimizerRes.json();
     }
 
