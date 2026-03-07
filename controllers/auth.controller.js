@@ -11,6 +11,7 @@ const generateToken = (user, role) => {
 };
 
 export const loginEmployee = (req, res, next) => {
+    console.log("hello");
     passport.authenticate("employee-local", { session: false }, (err, user, info) => {
         if (err) {
             return next(err);
@@ -55,7 +56,9 @@ export const googleCallback = (req, res) => {
     const token = generateToken(req.user, "company");
     
     // Redirect back to the frontend with the token
-    res.redirect(`http://localhost:5173/auth/success?token=${token}&role=company&id=${req.user._id}&setup=${req.user.setup}`);
+    res.redirect(
+      `${process.env.FRONTEND_URL}/auth/success?token=${token}&role=company&id=${req.user._id}&setup=${req.user.setup}`,
+    );
 };
 
 export const logout = async (req, res) => {
