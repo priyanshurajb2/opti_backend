@@ -58,10 +58,13 @@ const uploadFile = async (req, res) => {
       filename: req.file.originalname,
       contentType: req.file.mimetype,
     });
-    const optimizerRes = await axios.post(`${optiUrl}${optimizerEndpoint}`, formData, {
-      headers: { ...formData.getHeaders() },
-      maxBodyLength: Infinity,
-      maxContentLength: Infinity,
+    // const optimizerRes = await axios.post(`${optiUrl}${optimizerEndpoint}`, formData, {
+    //   headers: { ...formData.getHeaders() },
+    //   maxBodyLength: Infinity,
+    //   maxContentLength: Infinity,
+    // });
+    const optimizerRes = await axios.post(`${optiUrl}${optimizerEndpoint}`, {
+      file_url: cloudRes.secure_url,
     });
     const optimizerResult = optimizerRes.data;
     console.log("[uploadFile] optimizer result received, vehicles:", optimizerResult?.vehicles?.length);
