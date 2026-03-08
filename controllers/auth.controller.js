@@ -57,7 +57,7 @@ export const googleCallback = (req, res) => {
     
     // Redirect back to the frontend with the token
     res.redirect(
-      `${process.env.FRONTEND_URL}/auth/success?token=${token}&role=company&id=${req.user._id}&setup=${req.user.setup}`,
+      `${process.env.BACKEND_URL}/auth/success?token=${token}&role=company&id=${req.user._id}&setup=${req.user.setup}`,
     );
 };
 
