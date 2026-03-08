@@ -1,6 +1,7 @@
 import xlsx from "xlsx";
 import fs from "fs";
 import axios from "axios";
+import FormData from "form-data";
 import { v2 as cloudinary } from "cloudinary";
 import { processFleetData } from "./fleet.controller.js";
 import { processCreateTrips } from "./trip.controller.js";
@@ -21,7 +22,10 @@ const uploadFile = async (req, res) => {
       return res.status(400).json({ success: false, message: "No file uploaded" });
     }
 
-    const { companyId, days: daysStr } = req.body;
+    const { companyId, days: daysStr, isHaversine: isHaversine } = req.body;
+    console.log("[uploadFile] companyId:", companyId, "daysStr:", daysStr, "useHaversineStr:", isHaversine);
+
+    const useHaversine = isHaversine === "true" || isHaversine === true;
 
     // Parse days
     let days;
@@ -41,6 +45,27 @@ const uploadFile = async (req, res) => {
     });
     console.log("[uploadFile] Cloudinary URL:", cloudRes.secure_url);
 
+    // Call optimizer with the local file before deleting it
+    console.log("[uploadFile] calling optimizer service...");
+    const optiUrl = process.env.OPTI_URL;
+    if (!optiUrl) throw new Error("OPTI_URL is not defined in environment");
+
+    const optimizerEndpoint = useHaversine ? "/api/optimizerhaversine/" : "/api/optimizer/";
+    console.log(`[uploadFile] using optimizer endpoint: ${optimizerEndpoint}`);
+
+    const formData = new FormData();
+    formData.append("file", fs.createReadStream(req.file.path), {
+      filename: req.file.originalname,
+      contentType: req.file.mimetype,
+    });
+    const optimizerRes = await axios.post(`${optiUrl}${optimizerEndpoint}`, formData, {
+      headers: { ...formData.getHeaders() },
+      maxBodyLength: Infinity,
+      maxContentLength: Infinity,
+    });
+    const optimizerResult = optimizerRes.data;
+    console.log("[uploadFile] optimizer result received, vehicles:", optimizerResult?.vehicles?.length);
+
     // Delete local temp file
     try {
       fs.unlinkSync(req.file.path);
@@ -57,15 +82,16 @@ const uploadFile = async (req, res) => {
     const data = workbook.SheetNames.map(sheetName =>
       xlsx.utils.sheet_to_json(workbook.Sheets[sheetName])
     );
-
+    console.log("[uploadFile] Cloudinary URL:", cloudRes.secure_url);
     console.log("[uploadFile] calling processFleetData...");
     const result = await processFleetData(
       companyId,
       data,
       days,
-      cloudRes.secure_url, // pass the Cloudinary URL
-      undefined,           // let processFleetData compute optimizerResult
-      req.file.originalname
+      cloudRes.secure_url,
+      optimizerResult,
+      req.file.originalname,
+      useHaversine
     );
 
     console.log("[uploadFile] fleet processed:", result.fleet?._id);
