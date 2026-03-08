@@ -1,7 +1,6 @@
 import xlsx from "xlsx";
 import fs from "fs";
 import axios from "axios";
-import FormData from "form-data";
 import { v2 as cloudinary } from "cloudinary";
 import { processFleetData } from "./fleet.controller.js";
 import { processCreateTrips } from "./trip.controller.js";
@@ -45,7 +44,7 @@ const uploadFile = async (req, res) => {
     });
     console.log("[uploadFile] Cloudinary URL:", cloudRes.secure_url);
 
-    // Call optimizer with the local file before deleting it
+    // Call optimizer with the Cloudinary URL as a raw JSON string body
     console.log("[uploadFile] calling optimizer service...");
     const optiUrl = process.env.OPTI_URL;
     if (!optiUrl) throw new Error("OPTI_URL is not defined in environment");
@@ -77,6 +76,7 @@ const uploadFile = async (req, res) => {
     } catch (err) {
       console.warn("[uploadFile] failed to delete temp file:", err?.message);
     }
+
 
     // Download the Excel file from Cloudinary for processing
     console.log("[uploadFile] fetching workbook from Cloudinary...");
