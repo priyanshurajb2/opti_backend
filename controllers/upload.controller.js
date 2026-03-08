@@ -54,15 +54,16 @@ const uploadFile = async (req, res) => {
     console.log(`[uploadFile] using optimizer endpoint: ${optimizerEndpoint}`);
 
     const formData = new FormData();
-    formData.append("file", fs.createReadStream(req.file.path), {
-      filename: req.file.originalname,
-      contentType: req.file.mimetype,
-    });
+    // formData.append("file", fs.createReadStream(req.file.path), {
+    //   filename: req.file.originalname,
+    //   contentType: req.file.mimetype,
+    // });
     // const optimizerRes = await axios.post(`${optiUrl}${optimizerEndpoint}`, formData, {
     //   headers: { ...formData.getHeaders() },
     //   maxBodyLength: Infinity,
     //   maxContentLength: Infinity,
     // });
+    console.log("yaha pe aaya 1");
     const optimizerRes = await axios.post(`${optiUrl}${optimizerEndpoint}`, {
       file_url: cloudRes.secure_url,
     });
