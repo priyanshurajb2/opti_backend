@@ -86,7 +86,7 @@ passport.use('company-local', new LocalStrategy(
 passport.use('google-company', new GoogleStrategy({
     clientID: process.env.GOOGLE_CLIENT_ID || "PLACEHOLDER_ID",
     clientSecret: process.env.GOOGLE_CLIENT_SECRET || "PLACEHOLDER_SECRET",
-    callbackURL: "/auth/google/callback"
+    callbackURL: `${(process.env.BACKEND_URL || "http://localhost:3000").replace(/\/$/, "")}/auth/google/callback`
   },
   async (accessToken, refreshToken, profile, done) => {
     try {
