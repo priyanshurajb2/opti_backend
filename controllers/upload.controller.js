@@ -52,7 +52,24 @@ const uploadFile = async (req, res) => {
     const optimizerEndpoint = useHaversine ? "/api/optimizerhaversine/" : "/api/optimizer/";
     console.log(`[uploadFile] using optimizer endpoint: ${optimizerEndpoint}`);
 
-    // Delete local temp file before calling optimizer (no longer needed)
+    const formData = new FormData();
+    // formData.append("file", fs.createReadStream(req.file.path), {
+    //   filename: req.file.originalname,
+    //   contentType: req.file.mimetype,
+    // });
+    // const optimizerRes = await axios.post(`${optiUrl}${optimizerEndpoint}`, formData, {
+    //   headers: { ...formData.getHeaders() },
+    //   maxBodyLength: Infinity,
+    //   maxContentLength: Infinity,
+    // });
+    console.log("yaha pe aaya 1");
+    const optimizerRes = await axios.post(`${optiUrl}${optimizerEndpoint}`, {
+      file_url: cloudRes.secure_url,
+    });
+    const optimizerResult = optimizerRes.data;
+    console.log("[uploadFile] optimizer result received, vehicles:", optimizerResult?.vehicles?.length);
+
+    // Delete local temp file
     try {
       fs.unlinkSync(req.file.path);
       console.log("[uploadFile] deleted temp file:", req.file.path);
@@ -60,11 +77,6 @@ const uploadFile = async (req, res) => {
       console.warn("[uploadFile] failed to delete temp file:", err?.message);
     }
 
-    const optimizerRes = await axios.post(`${optiUrl}${optimizerEndpoint}`, JSON.stringify(cloudRes.secure_url), {
-      headers: { "Content-Type": "application/json" },
-    });
-    const optimizerResult = optimizerRes.data;
-    console.log("[uploadFile] optimizer result received, vehicles:", optimizerResult?.vehicles?.length);
 
     // Download the Excel file from Cloudinary for processing
     console.log("[uploadFile] fetching workbook from Cloudinary...");
