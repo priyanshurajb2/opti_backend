@@ -53,7 +53,16 @@ const fleetSchema = new Schema(
             unassigned_count: Number,
             unassigned_ids: [String],
             violations: [String]
-        }
+        },
+        optimizationMethod: {
+            type: String,
+            enum: ["haversine", "google"],
+            default: "google"
+        },
+        link: {
+          type: String,
+          required: true
+    },
     }, { timestamps: true
     }
 );
