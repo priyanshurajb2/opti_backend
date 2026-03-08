@@ -242,8 +242,10 @@ export const processFleetData = async (
   companyId,
   data,
   days,
+  url,
   providedOptimizerResult = null,
   fileName = null,
+  useHaversine = false,
 ) => {
   console.log("========== PROCESS FLEET DATA START ==========");
   console.log("companyId:", companyId);
@@ -266,69 +268,10 @@ export const processFleetData = async (
   console.log("Vehicle rows:", data[1]?.length);
   console.log("Metadata rows:", data[3]?.length);
 
-  let optimizerResult = providedOptimizerResult;
+  const optimizerResult = providedOptimizerResult;
 
-  if (!optimizerResult) {
-    console.log("Preparing data for optimizer...");
-
-    const dataPass = {
-      employees: data[0].map((emp) => ({
-        ...emp,
-        pickup_lat: Number(emp.pickup_lat),
-        pickup_lng: Number(emp.pickup_lng),
-        drop_lat: Number(emp.drop_lat),
-        drop_lng: Number(emp.drop_lng),
-        earliest_pickup: emp.earliest_pickup,
-        latest_drop: emp.latest_drop,
-        priority: Number(emp.priority),
-      })),
-      vehicles: data[1].map((veh) => ({
-        ...veh,
-        current_lat: Number(veh.current_lat),
-        current_lng: Number(veh.current_lng),
-        capacity: Number(veh.capacity),
-        cost_per_km: Number(veh.cost_per_km),
-        avg_speed_kmph: Number(veh.avg_speed_kmph),
-      })),
-      metadata: data[3],
-    };
-
-    console.log("Employees sent to optimizer:", dataPass.employees.length);
-    console.log("Vehicles sent to optimizer:", dataPass.vehicles.length);
-    console.log("Optimizer URL:", `${OPTI_URL}/api/optimizer/json`);
-
-    try {
-      console.log("🚀 Calling optimizer service...");
-
-      const optimizerRes = await fetch(`${OPTI_URL}/api/optimizer/json`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(dataPass),
-      });
-
-      console.log("Optimizer response status:", optimizerRes.status);
-
-      const rawResponse = await optimizerRes.text();
-
-      console.log("Optimizer raw response:", rawResponse);
-
-      if (!optimizerRes.ok) {
-        console.error("❌ Optimizer returned error");
-        throw new Error(`Optimizer service failed: ${rawResponse}`);
-      }
-
-      optimizerResult = JSON.parse(rawResponse);
-
-      console.log("✅ Optimizer result received");
-    } catch (optError) {
-      console.error("❌ Optimizer request failed");
-      console.error("Error message:", optError.message);
-      console.error("Full error:", optError);
-
-      throw optError;
-    }
+  if (!optimizerResult || !optimizerResult.vehicles) {
+    throw new Error("Optimizer result is required to process fleet data.");
   }
 
   console.log("Optimizer result metrics:", optimizerResult?.metrics);
@@ -395,6 +338,8 @@ export const processFleetData = async (
     objectiveCostWeight: weights.cost,
     objectiveTimeWeight: weights.time,
     metrics: metrics,
+    optimizationMethod: useHaversine ? "haversine" : "google",
+    link: url
   });
 
   console.log("✅ Fleet created:", newFleet._id);
