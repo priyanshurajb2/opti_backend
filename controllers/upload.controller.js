@@ -1,7 +1,6 @@
 import xlsx from "xlsx";
 import fs from "fs";
 import axios from "axios";
-import FormData from "form-data";
 import { v2 as cloudinary } from "cloudinary";
 import { processFleetData } from "./fleet.controller.js";
 import { processCreateTrips } from "./trip.controller.js";
@@ -45,7 +44,7 @@ const uploadFile = async (req, res) => {
     });
     console.log("[uploadFile] Cloudinary URL:", cloudRes.secure_url);
 
-    // Call optimizer with the local file before deleting it
+    // Call optimizer with the Cloudinary URL as a raw JSON string body
     console.log("[uploadFile] calling optimizer service...");
     const optiUrl = process.env.OPTI_URL;
     if (!optiUrl) throw new Error("OPTI_URL is not defined in environment");
@@ -53,26 +52,19 @@ const uploadFile = async (req, res) => {
     const optimizerEndpoint = useHaversine ? "/api/optimizerhaversine/" : "/api/optimizer/";
     console.log(`[uploadFile] using optimizer endpoint: ${optimizerEndpoint}`);
 
-    const formData = new FormData();
-    formData.append("file", fs.createReadStream(req.file.path), {
-      filename: req.file.originalname,
-      contentType: req.file.mimetype,
-    });
-    const optimizerRes = await axios.post(`${optiUrl}${optimizerEndpoint}`, formData, {
-      headers: { ...formData.getHeaders() },
-      maxBodyLength: Infinity,
-      maxContentLength: Infinity,
-    });
-    const optimizerResult = optimizerRes.data;
-    console.log("[uploadFile] optimizer result received, vehicles:", optimizerResult?.vehicles?.length);
-
-    // Delete local temp file
+    // Delete local temp file before calling optimizer (no longer needed)
     try {
       fs.unlinkSync(req.file.path);
       console.log("[uploadFile] deleted temp file:", req.file.path);
     } catch (err) {
       console.warn("[uploadFile] failed to delete temp file:", err?.message);
     }
+
+    const optimizerRes = await axios.post(`${optiUrl}${optimizerEndpoint}`, JSON.stringify(cloudRes.secure_url), {
+      headers: { "Content-Type": "application/json" },
+    });
+    const optimizerResult = optimizerRes.data;
+    console.log("[uploadFile] optimizer result received, vehicles:", optimizerResult?.vehicles?.length);
 
     // Download the Excel file from Cloudinary for processing
     console.log("[uploadFile] fetching workbook from Cloudinary...");
