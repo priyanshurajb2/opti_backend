@@ -12,6 +12,37 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
+const wakeOptimizer = async (optiUrl, maxWaitMs = 60000) => {
+  const start = Date.now();
+  console.log("[wakeOptimizer] pinging optimizer...");
+
+  while (Date.now() - start < maxWaitMs) {
+    try {
+      await axios.get(`${optiUrl}/health`, { timeout: 5000 });
+      console.log("[wakeOptimizer] optimizer is awake!");
+      return; // success
+    } catch (err) {
+      const isHibernating =
+        err?.response?.headers?.["x-render-routing"] ===
+          "hibernate-rate-limited" ||
+        err?.response?.status === 429 ||
+        err?.response?.status === 503;
+
+      if (isHibernating) {
+        console.log("[wakeOptimizer] still hibernating, waiting 5s...");
+        await new Promise((res) => setTimeout(res, 5000)); // wait 5s between pings
+      } else {
+        // It's awake but returned some other error — that's fine, proceed
+        console.log(
+          "[wakeOptimizer] optimizer responded (non-hibernate), proceeding...",
+        );
+        return;
+      }
+    }
+  }
+  throw new Error("Optimizer did not wake up within 60 seconds");
+};
+
 const uploadFile = async (req, res) => {
   try {
     console.log("[uploadFile] called");
@@ -63,6 +94,7 @@ const uploadFile = async (req, res) => {
     //   maxContentLength: Infinity,
     // });
     console.log("yaha pe aaya 1");
+    await wakeOptimizer(optiUrl);
     const optimizerRes = await axios.post(`${optiUrl}${optimizerEndpoint}`, {
       file_url: cloudRes.secure_url,
     });
