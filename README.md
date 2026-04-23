@@ -11,7 +11,7 @@ Most endpoints require authentication.
 *   **Method**: JWT (JSON Web Token)
 *   **Header**: `Authorization: Bearer <your_token_here>`
 
----
+--------
 
 ## 1. Authentication Module (`/auth`)
 Handle user access for both Company Admins and Employees.
